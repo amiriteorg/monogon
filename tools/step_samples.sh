@@ -38,6 +38,11 @@ gen slot '(- (box 6 4 1) (+ (move 2 2 0 (cylinder 0.5 1)) (move 2 1.5 0 (box 2 1
 gen dimple '(- (move -1 -1 -2 (box 2 2 2)) (sphere 0.5))'
 gen tube '(- (cylinder 2 5) (cylinder 1 5))'
 gen halftorus '(- (torus 3 1) (move -5 -5 0 (box 10 10 10)))'
+# surfaces that touch at a point, where the curves they meet in cross
+gen steinmetz '(& (move 0 0 -3 (cylinder 1 6)) (rx 90 (move 0 0 -3 (cylinder 1 6))))'
+gen cross '(+ (move 0 0 -3 (cylinder 1 6)) (ry 90 (move 0 0 -3 (cylinder 1 6))))'
+gen saddle '(- (move 0 0 -3 (cylinder 1 6)) (rx 90 (move 0 0 -3 (cylinder 1 6))))'
+gen lemniscate '(- (torus 3 1) (move -5 2 -5 (box 10 10 10)))'
 for script in examples/*.ngon; do
   name=$(basename "$script" .ngon)
   "$N" "$script" -o "$D/$name.step" > "$D/$name.txt"

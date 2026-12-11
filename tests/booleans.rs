@@ -144,20 +144,39 @@ fn volumes_add_up() {
 }
 
 #[test]
-fn what_it_cannot_do_it_says() {
-    // Two equal pipes meet in curves that cross each other where the pipes touch. The kernel does not handle that,
-    // and must say so rather than return a broken solid.
-    let pipe = Shape::cylinder(1.0, 4.0).translate(0.0, 0.0, -2.0);
-    assert!((&pipe & pipe.rotate(V3::X, 90.0)).realize().is_err());
-    // Turned the other way the pipes touch in the middle of their faces, and the pieces that are left happen to
-    // close up: both whole pipes for the union, one for the difference, nothing for the intersection. Closed is
-    // not the same as right. Whichever way the pipes are turned, every boolean of them must be refused.
-    let long = Shape::cylinder(1.0, 6.0).translate(0.0, 0.0, -3.0);
+fn surfaces_that_touch_at_a_point() {
+    // Two equal pipes crossing at right angles touch where their walls meet side by side, and there the curves
+    // they cross in (two ellipses) cross each other. What they have in common is a Steinmetz solid, 16 r^3 / 3.
+    let (r, h) = (1.0, 6.0);
+    let pipe = Shape::cylinder(r, h).translate(0.0, 0.0, -h / 2.0);
+    let both = 16.0 * r * r * r / 3.0;
+    let one = PI * r * r * h;
     for axis in [V3::X, V3::Y] {
-        let across = long.rotate(axis, 90.0);
-        for (name, shape) in [("union", &long + &across), ("difference", &long - &across), ("intersection", &long & &across)] {
-            assert!(shape.realize().is_err(), "the {name} of equal pipes crossing, one turned about {axis:?}, should be refused");
-        }
+        let across = pipe.rotate(axis, 90.0);
+        expect("equal pipes, intersection", &pipe & &across, Some(both), None);
+        expect("equal pipes, union", &pipe + &across, Some(2.0 * one - both), None);
+        expect("equal pipes, difference", &pipe - &across, Some(one - both), None);
+    }
+    // A plane that touches the inside of a ring's tube cuts it in a figure of eight (a lemniscate of Bernoulli),
+    // which crosses itself where the plane touches.
+    let ring = Shape::torus(3.0, 1.0);
+    let beyond = Shape::cuboid(10.0, 10.0, 10.0).translate(-5.0, 2.0, -5.0);
+    let volume = |s: Shape| s.realize().unwrap().mass().volume;
+    let (whole, cut, rest) = (volume(ring.clone()), volume(&ring & &beyond), volume(&ring - &beyond));
+    expect("ring cut where a plane touches it, kept", &ring & &beyond, None, None);
+    expect("ring cut where a plane touches it, left", &ring - &beyond, None, None);
+    assert!((cut + rest - whole).abs() < 1e-7 * whole, "the two parts of the ring should make it whole");
+}
+
+#[test]
+fn what_it_cannot_do_it_says() {
+    // A pipe as wide as the tube of a ring, its axis laid along the ring's centre circle where it touches it: there
+    // the two surfaces agree more closely than in a tangent plane, and the curves they meet in cannot be followed
+    // through. The kernel must say so rather than return a broken solid.
+    let pipe = Shape::cylinder(0.5, 2.5).rotate(V3::Y, 270.0).translate(0.5, -1.0, 1.5);
+    let ring = Shape::torus(3.0, 0.5).rotate(V3::Z, 270.0).translate(0.0, 2.0, 1.5);
+    for (name, shape) in [("union", &pipe + &ring), ("difference", &pipe - &ring), ("intersection", &pipe & &ring)] {
+        assert!(shape.realize().is_err(), "the {name} of a pipe lying along a ring's tube should be refused");
     }
 }
 

@@ -65,7 +65,8 @@ environment, say so and record it as unverified.
   What cannot be done is returned as `Err(String)`.
 - **No broken solids.** A boolean is refused, with an error, if an intersection curve stops inside both
   faces with no vertex there, or if the result fails `Solid::check` (`src/boolean.rs`). Closed is not the same
-  as right: the second check alone lets wrong solids through.
+  as right: the second check alone lets wrong solids through. Where surfaces touch at a point and curves cross
+  there, the point is made a vertex of every curve and edge through it.
 - **The referee.** A change to sweeps or booleans keeps `Shape::verify` agreeing with `Shape::contains`: a
   boolean may be refused, and must never be wrong. The referee looks in a box around the recipe, not only
   around the solid, or it cannot see what is missing. The tests and `examples/fuzz.rs` check this.

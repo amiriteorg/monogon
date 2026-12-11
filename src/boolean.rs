@@ -114,20 +114,9 @@ pub fn imprint(a: &Solid, b: &Solid) -> Result<(Solid, Vec<(usize, Face, Side)>)
         }
     }
 
-    // 2. Cut every edge at those points. The pieces go into the pool, and chains[s][e] lists the pieces of edge e.
-    let mut chains = [vec![], vec![]];
-    for s in 0..2 {
-        for (ei, e) in solids[s].edges.iter().enumerate() {
-            let mut stops = std::mem::take(&mut cuts[s][ei]);
-            stops.extend([(e.t0, own[s][e.v0]), (e.t1, own[s][e.v1])]);
-            stops.sort_by(|x, y| x.0.total_cmp(&y.0));
-            stops.dedup_by_key(|x| x.1);
-            chains[s].push(stops.windows(2).map(|w| edge(&mut pool, &e.curve, w[0].0, w[1].0, w[0].1, w[1].1)).collect::<Vec<_>>());
-        }
-    }
-
-    // 3. Edges of the intersection: the curves where a face of one solid crosses a face of the other.
-    let mut scars = [vec![vec![]; a.faces.len()], vec![vec![]; b.faces.len()]];
+    // 2. The curves where a face of one solid crosses a face of the other. They become edges below, once the old
+    // edges are cut, because they can show that an edge must be cut where nothing pierced it.
+    let mut found = vec![];
     for (fa, face_a) in a.faces.iter().enumerate() {
         for fb in regs[1].tree.overlapping((regs[0][fa].lo, regs[0][fa].hi)) {
             let (face_b, ra, rb) = (&b.faces[fb], &regs[0][fa], &regs[1][fb]);
@@ -142,11 +131,41 @@ pub fn imprint(a: &Solid, b: &Solid) -> Result<(Solid, Vec<(usize, Face, Side)>)
             let mut ends: Vec<usize> = from_a.chain(from_b).flatten().copied().collect();
             ends.sort();
             ends.dedup();
-            for (curve, t0, t1, v0, v1) in face_face(&mut pool, (a, face_a, ra), (b, face_b, rb), &ends, lo, hi)? {
-                let id = edge(&mut pool, &curve, t0, t1, v0, v1).0;
-                scars[0][fa].push(id);
-                scars[1][fb].push(id);
+            let (curves, touching) = face_face(&mut pool, (a, face_a, ra), (b, face_b, rb), &ends, lo, hi)?;
+            // Where the surfaces touch, curves cross and stop. If an edge runs through that point (an edge that only
+            // touches the other surface there, and so pierces nothing), the edge must stop there as well.
+            for v in touching {
+                let p = pool.verts[v];
+                for s in 0..2 {
+                    for e in near[s].overlapping(pad((p, p), 10.0 * TOL)) {
+                        if solids[s].edges[e].dist(p) < 10.0 * TOL {
+                            cuts[s][e].push((solids[s].edges[e].param(p), v));
+                        }
+                    }
+                }
             }
+            found.push((fa, fb, curves));
+        }
+    }
+
+    // 3. Cut every edge at those points. The pieces go into the pool, and chains[s][e] lists the pieces of edge e.
+    let mut chains = [vec![], vec![]];
+    for s in 0..2 {
+        for (ei, e) in solids[s].edges.iter().enumerate() {
+            let mut stops = std::mem::take(&mut cuts[s][ei]);
+            stops.extend([(e.t0, own[s][e.v0]), (e.t1, own[s][e.v1])]);
+            stops.sort_by(|x, y| x.0.total_cmp(&y.0));
+            stops.dedup_by_key(|x| x.1);
+            chains[s].push(stops.windows(2).map(|w| edge(&mut pool, &e.curve, w[0].0, w[1].0, w[0].1, w[1].1)).collect::<Vec<_>>());
+        }
+    }
+    // and the curves of step 2 become edges, the scars of the faces they cross
+    let mut scars = [vec![vec![]; a.faces.len()], vec![vec![]; b.faces.len()]];
+    for (fa, fb, curves) in found {
+        for (curve, t0, t1, v0, v1) in curves {
+            let id = edge(&mut pool, &curve, t0, t1, v0, v1).0;
+            scars[0][fa].push(id);
+            scars[1][fb].push(id);
         }
     }
 
@@ -179,8 +198,9 @@ pub fn imprint(a: &Solid, b: &Solid) -> Result<(Solid, Vec<(usize, Face, Side)>)
     Ok((pool, pieces))
 }
 
-/// The pieces of the curve where two faces cross: (curve, t0, t1, start vertex, end vertex) for each.
-/// An error if part of the curve cannot be followed, which happens where the two surfaces touch.
+/// The pieces of the curve where two faces cross: (curve, t0, t1, start vertex, end vertex) for each, and the
+/// vertices at which the two surfaces touch, where branches of the curve cross. An error if part of the curve
+/// cannot be followed.
 fn face_face(
     pool: &mut Solid,
     (a, face_a, ra): (&Solid, &Face, &Region),
@@ -188,7 +208,7 @@ fn face_face(
     ends: &[usize],
     lo: V3,
     hi: V3,
-) -> Result<Vec<(Curve, f64, f64, usize, usize)>, String> {
+) -> Result<(Vec<(Curve, f64, f64, usize, usize)>, Vec<usize>), String> {
     let (sa, sb) = (face_a.surf, face_b.surf);
     // Trace the whole curve through every known point of it. Each end vertex is one. A closed loop that crosses no
     // edge has none, so unless both surfaces are planes (which meet in a line), probe for those as well.
@@ -197,14 +217,22 @@ fn face_face(
         seeds.extend(probe(&sa, ra, &sb).into_iter().chain(probe(&sb, rb, &sa)));
     }
     let mut curves: Vec<(Curve, [V3; 2])> = vec![]; // each curve, with the two points at which its tracing stopped
+    let (mut ends, mut touching) = (ends.to_vec(), vec![]);
     for seed in seeds {
         if !curves.iter().any(|(c, _)| c.eval(c.param(seed)).dist(seed) < 1e-6) {
-            if let Some(pts) = trace(&sa, &sb, seed, lo, hi) {
+            if let Some((pts, nodes)) = trace(&sa, &sb, seed, lo, hi) {
                 let tips = [pts[0], pts[pts.len() - 1]];
                 curves.push((recognize(pts, &sa, &sb), tips));
+                // where the surfaces touch, branches of the curve cross: every branch through the point stops there
+                touching.extend(nodes.into_iter().map(|p| vertex(pool, p)));
             }
         }
     }
+    touching.sort();
+    touching.dedup();
+    ends.extend(&touching);
+    ends.sort();
+    ends.dedup();
     let mut pieces = vec![];
     for (c, tips) in curves {
         // the end vertices that lie on this curve, in order along it
@@ -246,7 +274,7 @@ fn face_face(
             }
         }
     }
-    Ok(pieces)
+    Ok((pieces, touching))
 }
 
 /// Cut a face along new edges.

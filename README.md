@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/amiriteorg/monogon/actions/workflows/agent-verify.yml"><img src="https://github.com/amiriteorg/monogon/actions/workflows/agent-verify.yml/badge.svg" alt="checks"></a>
-  <img src="https://img.shields.io/badge/kernel-1%2C860_lines-1a57a8" alt="kernel: 1,860 lines">
+  <img src="https://img.shields.io/badge/kernel-1%2C923_lines-1a57a8" alt="kernel: 1,923 lines">
   <img src="https://img.shields.io/badge/dependencies-none-1a57a8" alt="dependencies: none">
   <img src="https://img.shields.io/badge/unsafe-forbidden-1a57a8" alt="unsafe: forbidden">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-1a57a8" alt="licence: MIT"></a>
@@ -61,8 +61,8 @@ same corpus as before.
 
 | | nanogon | monogon now |
 | --- | --- | --- |
-| **Speed at scale** | Every edge tried against every face, every ray against every face. | A tree of boxes finds the pairs that can meet. A face is flattened once per boolean and sampled only where it is needed. `bench pair 20`, which drills two plates with 400 holes each and then unites them five times, took 120.2 s of CPU before and 49.4 s after. |
-| **Surfaces that touch** | Refused. | Next. |
+| **Speed at scale** | Every edge tried against every face, every ray against every face. | A tree of boxes finds the pairs that can meet. A face is flattened once per boolean and sampled only where it is needed. `bench pair 20`, which drills two plates with 400 holes each and then unites them five times, took between 93.6 and 110.9 s of CPU before and between 44.4 and 50.1 s after, over two runs each. |
+| **Surfaces that touch** | Refused. | Where two surfaces touch at a point and the curves they meet in cross there, the curves are followed through and the point becomes a vertex. Equal pipes crossing now come out exact (their common part is a Steinmetz solid, 16 r³ / 3). Touching along a curve, or more closely than in a tangent plane, is still refused. |
 | **Per-entity tolerances** | One tolerance, 1e-7. | Next. |
 | **Reading STEP** | Writes only. | Planned. |
 | **Free-form surfaces** | No NURBS. | Planned. |
@@ -71,13 +71,26 @@ same corpus as before.
 A refusal is an error returned instead of a solid. The kernel checks every result, and it would rather say it
 cannot do a boolean than hand back a solid that is wrong.
 
+```
+$ monogon -e '(& (move 0 0 -3 (cylinder 1 6)) (rx 90 (move 0 0 -3 (cylinder 1 6))))' --verify 2000
+solid     1 shell, genus 0
+topology  2 vertices, 4 edges, 4 faces, 0 rings
+faces     4 cylinder
+volume    5.333333333
+area      16
+verified  2000 random points against the recipe: all agree
+```
+
+(The report is shortened here. Its bounding box comes out 1.7e-5 short of the true one in two directions,
+because the box of an intersection curve is found from points along it.)
+
 ## What is in it
 
 - **Exact geometry.** Lines, circles and general intersection curves; planes, cylinders, cones, spheres and tori.
 - **Topology.** Faces, edges and vertices that share one another, and a check that they close up into a solid.
 - **Sweeps.** Extrude or revolve any outline made of lines and arcs. The usual primitives are four lines each.
 - **Booleans.** Union, difference and intersection, including the cases real parts are full of: faces that
-  coincide, edges that lie along edges, solids that sit flush on each other.
+  coincide, edges that lie along edges, solids that sit flush on each other, surfaces that touch at a point.
 - **A spatial index.** A tree of boxes over edges and faces, so that a boolean looks only where two solids can meet.
 - **Exact answers.** Volume, area and centre of mass to about ten digits, computed from the edges with no
   triangles involved. Point-in-solid.
@@ -146,16 +159,22 @@ Everything below was run on the code in this repository.
   without building anything. `Shape::verify` realizes the solid the hard way and compares the two at random
   points, spread over a box around the recipe as well as the solid, so that a part gone missing is seen too.
   Every boolean in the tests is checked this way.
-- **Geometry it should agree with.** Volumes and areas of the primitives, sweeps and about sixty booleans are
+- **Geometry it should agree with.** Volumes and areas of the primitives, sweeps and about seventy booleans are
   compared with their formulas, most to nine digits or better (`cargo test --workspace`).
 - **A fuzzer.** Random pairs of primitives go through all three booleans and the referee
   (`cargo run --release --example fuzz 300 <seed>`). Of 9,000 booleans on shapes in no special position (seeds
   1 to 10), 8,996 come out right and 4 are refused. Of 3,600 on shapes with round sizes, positions and quarter
-  turns (`fuzz 200 <seed> grid`, seeds 1 to 6), which makes faces coincide and surfaces touch, 3,560 come out
-  right and 40 are refused. None come out wrong.
+  turns (`fuzz 200 <seed> grid`, seeds 1 to 6), which makes faces coincide and surfaces touch, 3,587 come out
+  right and 13 are refused; nanogon refused 40. None come out wrong, and no boolean nanogon could do is refused.
 - **Touching, on purpose.** Seventeen arrangements in which solids touch go through all three booleans: equal
   pipes crossing, a ball that fills a pipe, a ring cut by a plane that touches it twice. Each must be refused or
-  right. Of the 51, 30 come out right and 21 are refused.
+  right. Of the 51, 48 come out right and 3 are refused; nanogon got 30 right.
+- **Another kernel.** `tools/step_samples.sh` writes 39 solids as STEP files, the Steinmetz solid and a ring cut
+  in a figure of eight among them, and `tools/check_step.py` reads them into OpenCascade 8.0.2 through FreeCAD
+  26.3, as a separate program. It calls every one a valid solid with the same number of faces as monogon.
+  Volumes agree to nine digits or more for 27, to six for 9 more, and differ in the sixth digit for 3: a die and
+  two of the pipes that touch. The exact volume of the Steinmetz solid is 16/3, and it is monogon's figure,
+  5.333333333, that matches it: STEP can carry an intersection curve only as a spline.
 - **Benchmarks.** `cargo run --release --example bench drill 12` drills 144 holes in a plate one boolean at a
   time; `bench pair 20` unites two plates of 400 holes each. Both put the result to the referee.
 
@@ -172,14 +191,14 @@ same test fails if this table is out of date.
 | [`tree.rs`](src/tree.rs) | 81 | a tree of boxes, to find what is near what |
 | [`topo.rs`](src/topo.rs) | 393 | faces, edges, vertices; the check; flattening a face into its parameter plane |
 | [`sweep.rs`](src/sweep.rs) | 161 | profiles, extrude, revolve |
-| [`isect.rs`](src/isect.rs) | 127 | curve against surface, edge against edge, surface against surface |
-| [`boolean.rs`](src/boolean.rs) | 279 | union, difference, intersection |
+| [`isect.rs`](src/isect.rs) | 168 | curve against surface, edge against edge, surface against surface, where surfaces touch |
+| [`boolean.rs`](src/boolean.rs) | 301 | union, difference, intersection |
 | [`query.rs`](src/query.rs) | 102 | point-in-solid, bounding box, volume, area, centre of mass |
 | [`mesh.rs`](src/mesh.rs) | 129 | triangles and STL |
 | [`step.rs`](src/step.rs) | 129 | STEP export |
 | [`shape.rs`](src/shape.rs) | 134 | lazy recipes and the reference evaluator |
 | [`lib.rs`](src/lib.rs) | 19 | the reading order |
-| | **1,860** | |
+| | **1,923** | |
 
 The command line, its language and the drawings are in `cli/` and are not counted; neither are the tests.
 

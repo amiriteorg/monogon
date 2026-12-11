@@ -78,23 +78,44 @@ pub fn meet(a: &Edge, b: &Edge) -> Vec<f64> {
 }
 
 /// Trace the curve where surfaces a and b cross, both ways from a seed point, as far as the box lo..hi reaches.
+/// Returns its points, and the points on it where the two surfaces touch.
 ///
 /// Marching: the curve runs along the cross product of the two normals, so step that way, then pull the guess back
 /// onto both surfaces. The steps shrink until the curve turns only a few degrees in each.
-pub fn trace(a: &Surface, b: &Surface, seed: V3, lo: V3, hi: V3) -> Option<Vec<V3>> {
+///
+/// Where the surfaces touch, the normals are parallel and the curve has no direction: two branches of it cross
+/// there, as the two ellipses in which equal pipes meet do. The marching stalls at such a point. Step over it, the
+/// way the curve was going: beyond it the same branch goes on in the same line. The cross product of the normals
+/// turns over as the branch passes through, so from there on the curve is followed the other way round it.
+pub fn trace(a: &Surface, b: &Surface, seed: V3, lo: V3, hi: V3) -> Option<(Vec<V3>, Vec<V3>)> {
     let along = |p: V3| Some(a.normal(p).cross(b.normal(p))).filter(|t| t.len() > 1e-6).map(V3::unit);
     let start = refine(seed, along(seed)?, a, b)?;
-    let (reach, mut pts) = (lo.dist(hi) / 8.0, vec![start]);
+    let (reach, mut pts, mut nodes) = (lo.dist(hi) / 8.0, vec![start], vec![]);
+    // the point a little way beyond p in direction t, and the point between where the surfaces touch
+    let over = |p: V3, t: V3| {
+        (0..12).map(|k| reach * 1e-5 * f64::powi(2.0, k)).find_map(|d| {
+            let q = refine(p + t * d, t, a, b).filter(|&q| (q - p).dot(t) > 0.5 * d && q.dist(p) < 2.0 * d)?;
+            along(q).filter(|tq| tq.dot(t).abs() > 0.997)?;
+            touch(p.lerp(q, 0.5), a, b).filter(|n| n.dist(p).max(n.dist(q)) < q.dist(p)).map(|n| (q, n))
+        })
+    };
     for way in [1.0, -1.0] {
-        let (mut p, mut h) = (start, reach);
-        while pts.len() < 100_000 && p.max(lo) == p && p.min(hi) == p {
-            // where the surfaces are tangent the curve has no direction (it may branch): stop there
-            let Some(t) = along(p).map(|t| t * way) else { break };
-            let Some(q) = refine(p + t * h, t, a, b).filter(|&q| along(q).is_some_and(|tq| tq.dot(t) * way > 0.997)) else {
-                if h < 1e-9 {
-                    break;
+        let (mut p, mut h, mut sense, mut last) = (start, reach, way, None);
+        while pts.len() < 100_000 && nodes.len() < 64 && p.max(lo) == p && p.min(hi) == p {
+            let dir = along(p).map(|t| t * sense);
+            let next = dir.and_then(|t| refine(p + t * h, t, a, b).filter(|&q| along(q).is_some_and(|tq| tq.dot(t) * sense > 0.997)));
+            let Some(q) = next else {
+                if dir.is_some() && h >= 1e-9 {
+                    h *= 0.5;
+                    continue;
                 }
-                h *= 0.5;
+                // stalled: where the surfaces touch, or where the curve ends
+                let Some(t) = dir.or(last) else { break };
+                let Some((q, node)) = over(p, t) else { break };
+                sense = if along(q).is_some_and(|tq| tq.dot(t) > 0.0) { 1.0 } else { -1.0 };
+                (p, h) = (q, q.dist(node));
+                pts.extend([node, q]);
+                nodes.push(node);
                 continue;
             };
             // If this step passes over the starting point, the curve is a closed loop: end it there.
@@ -105,14 +126,47 @@ pub fn trace(a: &Surface, b: &Surface, seed: V3, lo: V3, hi: V3) -> Option<Vec<V
                     pts.pop(); // rather than leave a very short last chord, stretch the one before
                 }
                 pts.push(start);
-                return Some(pts);
+                return Some((pts, nodes));
             }
-            (p, h) = (q, (1.5 * h).min(reach));
+            (p, h, last) = (q, (1.5 * h).min(reach), dir);
             pts.push(q);
         }
         pts.reverse(); // after both passes the points run from the far end of the backward pass to the forward one
     }
-    (pts.len() > 1).then_some(pts)
+    (pts.len() > 1).then_some((pts, nodes))
+}
+
+/// The point near q at which surfaces a and b touch: on both, with their normals parallel. There five numbers
+/// vanish, the two signed distances and the three components of the cross product of the normals, and
+/// Gauss-Newton finds where. None if they do not touch near q, or touch all along a curve rather than at a point.
+pub fn touch(mut q: V3, a: &Surface, b: &Surface) -> Option<V3> {
+    let r = |p: V3| {
+        let c = a.normal(p).cross(b.normal(p));
+        [a.sdf(p), b.sdf(p), c.x, c.y, c.z]
+    };
+    let dot = |x: &[f64; 5], y: &[f64; 5]| (0..5).map(|m| x[m] * y[m]).sum::<f64>();
+    for _ in 0..40 {
+        let (r0, h) = (r(q), 1e-6 * (1.0 + q.len()));
+        // the columns of the Jacobian, by central differences
+        let cols = [V3::X, V3::Y, V3::Z].map(|e| {
+            let (up, down) = (r(q + e * h), r(q - e * h));
+            [0, 1, 2, 3, 4].map(|m| (up[m] - down[m]) / (2.0 * h))
+        });
+        // the normal equations J^T J d = J^T r, by Cramer's rule (J^T J is symmetric, so its rows are its columns)
+        let m = cols.map(|c| v3(dot(&c, &cols[0]), dot(&c, &cols[1]), dot(&c, &cols[2])));
+        let g = v3(dot(&cols[0], &r0), dot(&cols[1], &r0), dot(&cols[2], &r0));
+        let det = m[0].dot(m[1].cross(m[2]));
+        if det.abs() < 1e-24 {
+            return None;
+        }
+        let d = v3(g.dot(m[1].cross(m[2])), m[0].dot(g.cross(m[2])), m[0].dot(m[1].cross(g))) * (1.0 / det);
+        q = q - d;
+        if d.len() < 1e-15 * (1.0 + q.len()) {
+            break;
+        }
+    }
+    let end = r(q);
+    (end[0].abs().max(end[1].abs()) < 1e-9 * (1.0 + q.len()) && v3(end[2], end[3], end[4]).len() < 1e-6).then_some(q)
 }
 
 /// Name a traced curve. If the points lie on a line or a circle that both surfaces contain, say so: lines and
