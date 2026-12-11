@@ -7,7 +7,7 @@
 //! (def hole  (move 30 20 0 (cylinder 5 10)))
 //! (- plate hole)
 //! ```
-use nanogon::*;
+use monogon::*;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
@@ -351,7 +351,7 @@ pub fn answer(src: &str) -> String {
             "{{\"ok\":true,\"report\":\"{}\",\"info\":{info},\"solid\":{},\"step\":\"{}\"}}",
             escape(&text),
             json(&solid, tol, &[]),
-            escape(&solid.step("nanogon"))
+            escape(&solid.step("monogon"))
         ))
     };
     reply().unwrap_or_else(|e| format!("{{\"ok\":false,\"error\":\"{}\"}}", escape(&e)))

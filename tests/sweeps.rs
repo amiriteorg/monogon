@@ -1,6 +1,6 @@
 //! Sweeps: profiles of lines and arcs, extruded and revolved.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-use nanogon::*;
+use monogon::*;
 use std::f64::consts::{PI, TAU};
 
 fn solid(shape: &Shape) -> Solid {

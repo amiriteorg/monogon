@@ -1,6 +1,6 @@
 //! The little language, the report, and the files the command writes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-use nanogon_cli::*;
+use monogon_cli::*;
 
 fn volume(src: &str) -> f64 {
     run(src).unwrap().realize().unwrap().mass().volume

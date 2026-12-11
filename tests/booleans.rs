@@ -1,7 +1,7 @@
 //! Booleans: every result must be a valid solid, have the volume geometry says it should, and agree with its
 //! recipe (the trivially correct point-membership test in `Shape::contains`) at a few thousand random points.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-use nanogon::*;
+use monogon::*;
 use std::f64::consts::PI;
 
 fn cube(s: f64) -> Shape {

@@ -1,17 +1,17 @@
 [package]
-name = "nanogon-cli"
+name = "monogon-cli"
 version = "0.1.0"
 edition = "2024"
-description = "Command line and scripting language for the nanogon CAD kernel"
+description = "Command line and scripting language for the monogon CAD kernel"
 license = "MIT"
-repository = "https://github.com/amiriteorg/nanogon"
+repository = "https://github.com/amiriteorg/monogon"
 
 [lib]
 crate-type = ["rlib", "cdylib"]
 
 [[bin]]
-name = "nanogon"
+name = "monogon"
 path = "src/main.rs"
 
 [dependencies]
-nanogon = { path = ".." }
+monogon = { path = ".." }

@@ -1,6 +1,6 @@
 {
   "schema": "eng-config/v1",
-  "project": "nanogon",
+  "project": "monogon",
   "commands": {
     "fast": [
       {
@@ -37,12 +37,12 @@
       },
       {
         "name": "examples",
-        "run": "for f in examples/*.ngon; do cargo run --release --quiet --bin nanogon -- \"$f\" --verify 2000 | grep -q 'all agree' || { echo \"$f: no solid came out, or it disagrees with its recipe\"; exit 1; }; done",
+        "run": "for f in examples/*.ngon; do cargo run --release --quiet --bin monogon -- \"$f\" --verify 2000 | grep -q 'all agree' || { echo \"$f: no solid came out, or it disagrees with its recipe\"; exit 1; }; done",
         "timeout": 900
       },
       {
         "name": "wasm",
-        "run": "cargo build -p nanogon-cli --lib --target wasm32-unknown-unknown --profile wasm",
+        "run": "cargo build -p monogon-cli --lib --target wasm32-unknown-unknown --profile wasm",
         "timeout": 900
       }
     ]

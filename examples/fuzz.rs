@@ -4,7 +4,7 @@
 //!
 //! With `grid`, sizes, positions and turns are round numbers, so that faces coincide, edges cross edges and
 //! surfaces touch. A boolean may be refused (the kernel says it cannot do it); it must never be wrong.
-use nanogon::*;
+use monogon::*;
 
 struct Rng(u64);
 

@@ -2,7 +2,7 @@
 //!
 //! The faces come from the mesh. The ink comes from the solid: its edges are real edges, not triangle sides, and the
 //! outline of a curved face is where its normal turns away from the eye.
-use nanogon::*;
+use monogon::*;
 use std::fmt::Write;
 
 /// Draw a solid as seen from a direction given by two angles in degrees: around the z axis, and up from the ground.

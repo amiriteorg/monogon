@@ -1,6 +1,6 @@
 //! Every primitive is a valid solid with the topology and the measurements geometry says it should have.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-use nanogon::*;
+use monogon::*;
 use std::f64::consts::PI;
 
 fn close(got: f64, want: f64) -> bool {

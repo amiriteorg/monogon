@@ -1,7 +1,7 @@
 //! Random pairs of primitives under all three booleans, each result tested against its recipe.
 //! (`cargo run --release --example fuzz 1000 7` runs the same thing for as long as you like.)
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-use nanogon::*;
+use monogon::*;
 
 struct Rng(u64);
 

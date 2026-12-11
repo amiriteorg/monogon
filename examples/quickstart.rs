@@ -1,7 +1,7 @@
 //! A plate with a hole and a knob, from Rust: build the recipe, realize it, ask it questions, write it out.
 //!
 //!     cargo run --release --example quickstart
-use nanogon::*;
+use monogon::*;
 
 fn main() -> Result<(), String> {
     // A shape is a recipe. Nothing is computed on these three lines.

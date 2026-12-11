@@ -3,12 +3,12 @@
 version = 4
 
 [[package]]
-name = "nanogon"
+name = "monogon"
 version = "0.1.0"
 
 [[package]]
-name = "nanogon-cli"
+name = "monogon-cli"
 version = "0.1.0"
 dependencies = [
- "nanogon",
+ "monogon",
 ]

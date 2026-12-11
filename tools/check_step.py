@@ -1,10 +1,10 @@
-# An independent check of nanogon's STEP export: read each file into OpenCascade (through FreeCAD's Part module)
-# and compare what that kernel finds with what nanogon reported.
+# An independent check of monogon's STEP export: read each file into OpenCascade (through FreeCAD's Part module)
+# and compare what that kernel finds with what monogon reported.
 #
-# OpenCascade runs here as a separate program and only reads files; none of its code is in nanogon.
+# OpenCascade runs here as a separate program and only reads files; none of its code is in monogon.
 # Run it with FreeCAD's own Python, after tools/step_samples.sh has written the files:
 #
-#     freecadcmd tools/check_step.py /tmp/nanogon-step        (or FreeCAD's bin/python, with its lib on PYTHONPATH)
+#     freecadcmd tools/check_step.py /tmp/monogon-step        (or FreeCAD's bin/python, with its lib on PYTHONPATH)
 import FreeCAD, Part
 import glob, os, re, sys
 
@@ -42,5 +42,5 @@ for step in sorted(glob.glob(os.path.join(sys.argv[1], "*.step"))):
     ok = valid and len(solids) >= 1 and dv < 1e-5 and da < 1e-5 and len(shape.Faces) == want["faces"]
     bad += not ok
     print(f"{'ok  ' if ok else 'BAD '} {name:12s} valid={valid} solids={len(solids)} shells={len(shape.Shells)} faces={len(shape.Faces)}/{want['faces']} "
-          f"volume={vol:.9f} (nanogon {want['volume']:.9f}, rel {dv:.1e}) area rel {da:.1e}")
+          f"volume={vol:.9f} (monogon {want['volume']:.9f}, rel {dv:.1e}) area rel {da:.1e}")
 print(f"{bad} bad of {len(glob.glob(os.path.join(sys.argv[1], '*.step')))}")

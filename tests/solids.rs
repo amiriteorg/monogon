@@ -1,6 +1,6 @@
 //! The rest of what a solid can be asked for: its check, its box, its mesh, its STEP file.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-use nanogon::*;
+use monogon::*;
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
 

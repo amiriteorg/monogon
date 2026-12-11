@@ -40,7 +40,7 @@ jobs:
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       # The gate runs the commands in .agents/engineering.json: rustfmt, clippy, the tests,
-      # the examples, and the article's WebAssembly build. rustup is already on the runner.
+      # the examples, and the WebAssembly build. rustup is already on the runner.
       # The version is pinned so that a new compiler's lints cannot fail a change that did not earn it.
       - name: Rust toolchain
         env:

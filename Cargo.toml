@@ -4,13 +4,13 @@ default-members = [".", "cli"]
 resolver = "3"
 
 [package]
-name = "nanogon"
+name = "monogon"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 description = "A complete B-rep CAD kernel in about 2,000 lines of readable Rust"
 license = "MIT"
-repository = "https://github.com/amiriteorg/nanogon"
+repository = "https://github.com/amiriteorg/monogon"
 keywords = ["cad", "brep", "geometry", "kernel", "step"]
 categories = ["graphics", "mathematics", "science"]
 

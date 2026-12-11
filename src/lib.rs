@@ -1,4 +1,4 @@
-//! nanogon: a complete B-rep CAD kernel in about 2,000 lines of readable Rust.
+//! monogon: a complete B-rep CAD kernel in about 2,000 lines of readable Rust.
 //!
 //! Read it in this order, which is also the order things depend on each other:
 //!
@@ -14,7 +14,7 @@
 //! 10. [`shape`]: the lazy front end that ties it together.
 //!
 //! ```
-//! use nanogon::*;
+//! use monogon::*;
 //! let plate = Shape::cuboid(60.0, 40.0, 10.0);
 //! let hole = Shape::cylinder(5.0, 10.0).translate(30.0, 20.0, 0.0);
 //! let part = (plate - hole).realize().unwrap();

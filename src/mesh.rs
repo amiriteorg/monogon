@@ -140,7 +140,7 @@ impl Solid {
 impl Mesh {
     /// The mesh as an ASCII STL file, the format 3D printers read.
     pub fn stl(&self) -> String {
-        let mut out = String::from("solid nanogon\n");
+        let mut out = String::from("solid monogon\n");
         for t in &self.tris {
             let [a, b, c] = t.map(|i| self.pos[i]);
             let n = (b - a).cross(c - a).unit();
@@ -148,6 +148,6 @@ impl Mesh {
             out += &[a, b, c].map(|p| format!("vertex {} {} {}\n", p.x, p.y, p.z)).concat();
             out += "endloop\nendfacet\n";
         }
-        out + "endsolid nanogon\n"
+        out + "endsolid monogon\n"
     }
 }

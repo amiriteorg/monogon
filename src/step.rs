@@ -149,7 +149,7 @@ impl Solid {
         s.add(format!("SHAPE_DEFINITION_REPRESENTATION({shape},{rep})"));
         let data: String = s.0.iter().enumerate().map(|(i, record)| format!("#{} = {record};\n", i + 1)).collect();
         let header =
-            format!("FILE_DESCRIPTION(('nanogon'),'2;1');\nFILE_NAME('{name}.step','1970-01-01T00:00:00',(''),(''),'nanogon','nanogon','');");
+            format!("FILE_DESCRIPTION(('monogon'),'2;1');\nFILE_NAME('{name}.step','1970-01-01T00:00:00',(''),(''),'monogon','monogon','');");
         let schema = "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));";
         format!("ISO-10303-21;\nHEADER;\n{header}\n{schema}\nENDSEC;\nDATA;\n{data}ENDSEC;\nEND-ISO-10303-21;\n")
     }

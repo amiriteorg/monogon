@@ -1,10 +1,10 @@
 #!/bin/sh
-# Write a set of solids as STEP files, each with nanogon's own report beside it, for tools/check_step.py to compare.
+# Write a set of solids as STEP files, each with monogon's own report beside it, for tools/check_step.py to compare.
 #
-#     cargo build --release && tools/step_samples.sh /tmp/nanogon-step
+#     cargo build --release && tools/step_samples.sh /tmp/monogon-step
 set -e
 cd "$(dirname "$0")/.."
-N=target/release/nanogon
+N=target/release/monogon
 D=${1:?usage: step_samples.sh <output directory>}
 mkdir -p "$D"
 gen() { "$N" -e "$2" -o "$D/$1.step" > "$D/$1.txt" 2>&1 || echo "could not make $1: $(cat "$D/$1.txt")"; }
