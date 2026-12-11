@@ -1,0 +1,17 @@
+[package]
+name = "nanogon-cli"
+version = "0.1.0"
+edition = "2024"
+description = "Command line and scripting language for the nanogon CAD kernel"
+license = "MIT"
+repository = "https://github.com/amiriteorg/nanogon"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "nanogon"
+path = "src/main.rs"
+
+[dependencies]
+nanogon = { path = ".." }

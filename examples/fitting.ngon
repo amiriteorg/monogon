@@ -1,0 +1,5 @@
+; a pipe fitting: a tee, bored through
+(def run    (ry 90 (move 0 0 -30 (cylinder 12 60))))
+(def branch (cylinder 9 32))
+(def bores  (+ (ry 90 (move 0 0 -30 (cylinder 9 60))) (cylinder 6 32)))
+(- (+ run branch) bores)

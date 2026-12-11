@@ -1,0 +1,7 @@
+; A pillow block: a base plate with two bolt holes, and a bearing housing on top.
+(def base   (extrude 12 [0 0] [90 0] [90 50] [0 50]))
+(def bolts  (for i 0 2 (move (+ 14 (* i 62)) 25 0 (cylinder 5.5 12))))
+(def block  (move 25 0 12 (box 40 50 20)))
+(def boss   (move 45 0 32 (rx -90 (cylinder 20 50))))
+(def bore   (move 45 0 32 (rx -90 (cylinder 12 50))))
+(- (+ base block boss) bolts bore)

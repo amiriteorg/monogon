@@ -1,0 +1,45 @@
+[workspace]
+members = [".", "cli"]
+default-members = [".", "cli"]
+resolver = "3"
+
+[package]
+name = "nanogon"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "A complete B-rep CAD kernel in about 2,000 lines of readable Rust"
+license = "MIT"
+repository = "https://github.com/amiriteorg/nanogon"
+keywords = ["cad", "brep", "geometry", "kernel", "step"]
+categories = ["graphics", "mathematics", "science"]
+
+# The kernel has no dependencies and no unsafe code.
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+too_many_arguments = "allow"
+type_complexity = "allow"
+needless_range_loop = "allow"
+
+# Geometry is slow without optimization, and the tests do a lot of it.
+[profile.test]
+opt-level = 2
+
+[profile.release]
+lto = true
+
+# For the browser build of the blog post: small rather than fast.
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+panic = "abort"
+strip = true
+codegen-units = 1

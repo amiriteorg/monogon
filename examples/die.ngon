@@ -1,0 +1,7 @@
+; a die: a cube and a ball, intersected, with pips
+(def body (& (move -10 -10 -10 (box 20 20 20)) (sphere 14)))
+(def pip  (sphere 2.2))
+(- body
+   (move 0 0 10.6 pip)
+   (move 10.6 -4.5 -4.5 pip) (move 10.6 4.5 4.5 pip)
+   (move -4.5 10.6 4.5 pip) (move 0 10.6 0 pip) (move 4.5 10.6 -4.5 pip))

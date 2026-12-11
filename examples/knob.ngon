@@ -1,0 +1,4 @@
+; a knob: a revolved outline with a grip cut into it
+(def body (revolve 360 [0 0] [14 0] [14 3] [9 6 -0.3] [9 16] [12 20 0.5] [12 26] [0 26]))
+(def grip (for i 0 8 (rz (* i 45) (move 14.5 0 16 (cylinder 3.2 12)))))
+(- body grip)

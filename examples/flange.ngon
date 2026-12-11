@@ -1,0 +1,6 @@
+; a flange: a disc with a hub, a bore and six bolt holes
+(def disc  (cylinder 40 8))
+(def hub   (cylinder 18 30))
+(def bore  (cylinder 11 30))
+(def bolts (for i 0 6 (rz (* i 60) (move 29 0 0 (cylinder 4 8)))))
+(- (+ disc hub) bore bolts)
