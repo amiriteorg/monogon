@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/amiriteorg/monogon/actions/workflows/agent-verify.yml"><img src="https://github.com/amiriteorg/monogon/actions/workflows/agent-verify.yml/badge.svg" alt="checks"></a>
-  <img src="https://img.shields.io/badge/kernel-1%2C977_lines-1a57a8" alt="kernel: 1,977 lines">
+  <img src="https://img.shields.io/badge/kernel-1%2C987_lines-1a57a8" alt="kernel: 1,987 lines">
   <img src="https://img.shields.io/badge/dependencies-none-1a57a8" alt="dependencies: none">
   <img src="https://img.shields.io/badge/unsafe-forbidden-1a57a8" alt="unsafe: forbidden">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-1a57a8" alt="licence: MIT"></a>
@@ -94,7 +94,7 @@ verified  2000 random points against the recipe: all agree
 - **Tolerances.** A tolerance on every vertex and edge, fitted to models that are slightly off.
 - **A spatial index.** A tree of boxes over edges and faces, so that a boolean looks only where two solids can meet.
 - **Exact answers.** Volume, area and centre of mass to about ten digits, computed from the edges with no
-  triangles involved. Point-in-solid.
+  triangles involved, including where an edge passes close to the pole of a sphere. Point-in-solid.
 - **Meshing.** Watertight triangles to a tolerance you choose, and STL.
 - **STEP export.**
 - **Recipes.** A `Shape` is a lazy tree of sweeps, moves and booleans, combined with `+`, `-` and `&`. It can
@@ -198,12 +198,12 @@ same test fails if this table is out of date.
 | [`sweep.rs`](src/sweep.rs) | 162 | profiles, extrude, revolve |
 | [`isect.rs`](src/isect.rs) | 168 | curve against surface, edge against edge, surface against surface, where surfaces touch |
 | [`boolean.rs`](src/boolean.rs) | 314 | union, difference, intersection |
-| [`query.rs`](src/query.rs) | 112 | point-in-solid, bounding box, volume, area, centre of mass |
+| [`query.rs`](src/query.rs) | 122 | point-in-solid, bounding box, volume, area, centre of mass |
 | [`mesh.rs`](src/mesh.rs) | 129 | triangles and STL |
 | [`step.rs`](src/step.rs) | 129 | STEP export |
 | [`shape.rs`](src/shape.rs) | 134 | lazy recipes and the reference evaluator |
 | [`lib.rs`](src/lib.rs) | 19 | the reading order |
-| | **1,977** | |
+| | **1,987** | |
 
 The command line, its language and the drawings are in `cli/` and are not counted; neither are the tests.
 

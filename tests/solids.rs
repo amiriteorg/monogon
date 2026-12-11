@@ -151,3 +151,23 @@ fn the_referee_sees_what_is_missing() {
     assert_eq!(lens.verify(2000), Ok(0));
     assert!(lens.differs(&Solid::default(), 2000) > 0, "an intersection that came out empty");
 }
+
+/// A plane cuts a cap off a sphere, in forty directions. Where the circle it cuts passes close to a pole, the face's
+/// angle around the axis changes fast along the edge, and quadrature at fixed points loses digits there.
+#[test]
+fn volume_is_exact_near_a_pole() {
+    let mut x = 7u64;
+    let mut r = || {
+        x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (x >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for h in [0.3, 0.05, 0.01] {
+        for _ in 0..40 {
+            let (axis, turn) = (v3(r() - 0.5, r() - 0.5, r() - 0.5), 360.0 * r());
+            let beyond = Shape::cuboid(4.0, 4.0, 4.0).translate(-2.0, -2.0, 1.0 - h).rotate(axis, turn);
+            let want = 4.0 / 3.0 * PI - PI * h * h * (3.0 - h) / 3.0;
+            let got = (Shape::sphere(1.0) - beyond).realize().unwrap().mass().volume;
+            assert!((got - want).abs() < 1e-10 * want, "cap {h} cut along {axis:?} by {turn}: volume {got}, want {want}");
+        }
+    }
+}

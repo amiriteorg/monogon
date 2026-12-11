@@ -126,9 +126,21 @@ impl Solid {
             let mut sum = [0.0; 5];
             for &(e, fwd) in face.loops.iter().flatten() {
                 // Integrate piece by piece: a line in one go, an arc an eighth of a turn at a time, an intersection
-                // curve chord by chord.
-                let edge = &self.edges[e];
-                for w in edge.stops(FRAC_PI_4).windows(2) {
+                // curve chord by chord. Near a pole or an apex the angle u turns unevenly along an edge, slowly and
+                // then all at once, which Gauss points spread evenly over the edge's own parameter cannot follow: a
+                // piece is halved until u at its middle is within a hundredth of a radian of halfway.
+                let (edge, mut ts) = (&self.edges[e], self.edges[e].stops(FRAC_PI_4));
+                let u = |t: f64| reg.uv(s, edge.curve.eval(t))[0];
+                let mut i = 0;
+                while i + 1 < ts.len() && ts.len() < 4096 && !matches!(s, Surface::Plane(_)) {
+                    let mid = 0.5 * (ts[i] + ts[i + 1]);
+                    if (u(mid) - 0.5 * (u(ts[i]) + u(ts[i + 1]))).abs() > 0.01 && ts[i + 1] - ts[i] > 1e-9 {
+                        ts.insert(i + 1, mid);
+                    } else {
+                        i += 1;
+                    }
+                }
+                for w in ts.windows(2) {
                     // Green: the integral of the density over the face is the integral around its boundary of F dv.
                     let part = integrate(w[0], w[1], |t| {
                         let (p, way) = (edge.curve.eval(t), if fwd { 1.0 } else { -1.0 });
