@@ -176,12 +176,13 @@ pub fn imprint(a: &Solid, b: &Solid) -> Result<(Solid, Vec<(usize, Face, Side)>)
         }
     }
     // and the curves of step 2 become edges, the scars of the faces they cross
-    let mut scars = [vec![vec![]; a.faces.len()], vec![vec![]; b.faces.len()]];
+    let (mut scars, mut lies_on) = ([vec![vec![]; a.faces.len()], vec![vec![]; b.faces.len()]], BTreeMap::new());
     for (fa, fb, curves) in found {
         for (curve, t0, t1, v0, v1) in curves {
             let id = edge(&mut pool, &curve, (t0, t1), (v0, v1), TOL).0;
             scars[0][fa].push(id);
             scars[1][fb].push(id);
+            lies_on.entry(id).or_insert([fa, fb]); // the scar lies on face fa of a and face fb of b
         }
     }
 
@@ -200,13 +201,15 @@ pub fn imprint(a: &Solid, b: &Solid) -> Result<(Solid, Vec<(usize, Face, Side)>)
             let base = regs[s][fi].base;
             if cut.is_empty() {
                 // a face that nothing cuts is still the shape it was, and the flattening of it is at hand
-                let side = side_of(Face { loops, ..face.clone() }, regs[s][fi].interior(), solids[1 - s], &regs[1 - s]);
+                let side = side_of(Face { loops, ..face.clone() }, regs[s][fi].interior(), None, solids[1 - s], &regs[1 - s]);
                 pieces.push((s, side.0, side.1));
                 continue;
             }
             for part in split(&pool, face, base, loops, cut) {
                 let q = pool.region(&part, Some(base)).interior();
-                let side = side_of(part, q, solids[1 - s], &regs[1 - s]);
+                let scar = part.loops.iter().flatten().find_map(|&(e, fwd)| lies_on.get(&e).map(|f| (e, fwd, f[1 - s])));
+                let by_edge = scar.and_then(|(e, fwd, g)| across(&pool, &part, (e, fwd), (solids[1 - s], g, &regs[1 - s][g])));
+                let side = side_of(part, q, by_edge, solids[1 - s], &regs[1 - s]);
                 pieces.push((s, side.0, side.1));
             }
         }
@@ -361,10 +364,27 @@ fn split(pool: &Solid, face: &Face, base: P2, loops: Vec<Vec<(usize, bool)>>, mu
     parts
 }
 
+/// Which way a piece goes from one of its scars: into the other solid, or out of it. The scar lies on a face g of
+/// the other solid, and the piece lies to the left of the scar as its loop runs (seen from outside). Step that way
+/// across the scar's middle: against g's outward normal is into the other solid. Nothing but the scar and the two
+/// surfaces is asked, so it is right for pieces however thin. None where the surfaces are close to tangent there,
+/// or where the scar's middle is not well inside g: on g's rim another face of the other solid has a say too.
+fn across(pool: &Solid, part: &Face, (e, fwd): (usize, bool), (other, g, reg): (&Solid, usize, &Region)) -> Option<Side> {
+    let (edge, t) = (&pool.edges[e], 0.5 * (pool.edges[e].t0 + pool.edges[e].t1));
+    let (m, along) = (edge.curve.eval(t), edge.curve.deriv(t).unit() * if fwd { 1.0 } else { -1.0 });
+    if other.locate(&other.faces[g], reg, m) != Where::In {
+        return None;
+    }
+    let k = part.normal(m).cross(along).dot(other.faces[g].normal(m));
+    (k.abs() > 1e-3).then_some(if k < 0.0 { Side::Inside } else { Side::Outside })
+}
+
 /// On which side of the other solid does a piece of face lie? One point strictly inside the piece, at (u, v) = q,
-/// answers for all of it, because the piece crosses none of the other solid's boundary.
-fn side_of(part: Face, q: Option<P2>, other: &Solid, regs: &Regions) -> (Face, Side) {
-    let Some(q) = q else { return (part, Side::Outside) };
+/// answers for all of it, because the piece crosses none of the other solid's boundary: whether it lies on a face
+/// of the other solid, and if not, whether it is inside. Where the piece has a scar, the scar answers the second
+/// question instead (`across`): a point chosen inside the flattened outline of a very thin piece may miss it.
+fn side_of(part: Face, q: Option<P2>, by_edge: Option<Side>, other: &Solid, regs: &Regions) -> (Face, Side) {
+    let Some(q) = q else { return (part, by_edge.unwrap_or(Side::Outside)) };
     let p = part.surf.eval(q[0], q[1]);
     for (face, reg) in regs.tree.overlapping(pad((p, p), TOL)).into_iter().map(|f| (&other.faces[f], &regs[f])) {
         if face.surf.sdf(p).abs() < TOL && other.locate(face, reg, p) != Where::Out {
@@ -372,7 +392,7 @@ fn side_of(part: Face, q: Option<P2>, other: &Solid, regs: &Regions) -> (Face, S
             return (part, side);
         }
     }
-    let side = if other.inside(regs, p) { Side::Inside } else { Side::Outside };
+    let side = by_edge.unwrap_or_else(|| if other.inside(regs, p) { Side::Inside } else { Side::Outside });
     (part, side)
 }
 

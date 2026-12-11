@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/amiriteorg/monogon/actions/workflows/agent-verify.yml"><img src="https://github.com/amiriteorg/monogon/actions/workflows/agent-verify.yml/badge.svg" alt="checks"></a>
-  <img src="https://img.shields.io/badge/kernel-1%2C987_lines-1a57a8" alt="kernel: 1,987 lines">
+  <img src="https://img.shields.io/badge/kernel-1%2C999_lines-1a57a8" alt="kernel: 1,999 lines">
   <img src="https://img.shields.io/badge/dependencies-none-1a57a8" alt="dependencies: none">
   <img src="https://img.shields.io/badge/unsafe-forbidden-1a57a8" alt="unsafe: forbidden">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-1a57a8" alt="licence: MIT"></a>
@@ -164,7 +164,7 @@ Everything below was run on the code in this repository.
   compared with their formulas, most to nine digits or better (`cargo test --workspace`).
 - **A fuzzer.** Random pairs of primitives go through all three booleans and the referee
   (`cargo run --release --example fuzz 300 <seed>`). Of 9,000 booleans on shapes in no special position (seeds
-  1 to 10), 8,996 come out right and 4 are refused. Of 3,600 on shapes with round sizes, positions and quarter
+  1 to 10), 8,999 come out right and 1 is refused. Of 3,600 on shapes with round sizes, positions and quarter
   turns (`fuzz 200 <seed> grid`, seeds 1 to 6), which makes faces coincide and surfaces touch, 3,587 come out
   right and 13 are refused; nanogon refused 40. None come out wrong, and no boolean nanogon could do is refused. Booleans of booleans are tried too: `fuzz 100
   <seed> chain` folds four primitives together with random operations, and of 800 such parts (seeds 1 to 8),
@@ -200,13 +200,13 @@ same test fails if this table is out of date.
 | [`topo.rs`](src/topo.rs) | 423 | faces, edges, vertices; tolerances; the check; flattening a face into its parameter plane |
 | [`sweep.rs`](src/sweep.rs) | 162 | profiles, extrude, revolve |
 | [`isect.rs`](src/isect.rs) | 168 | curve against surface, edge against edge, surface against surface, where surfaces touch |
-| [`boolean.rs`](src/boolean.rs) | 314 | union, difference, intersection |
+| [`boolean.rs`](src/boolean.rs) | 326 | union, difference, intersection |
 | [`query.rs`](src/query.rs) | 122 | point-in-solid, bounding box, volume, area, centre of mass |
 | [`mesh.rs`](src/mesh.rs) | 129 | triangles and STL |
 | [`step.rs`](src/step.rs) | 129 | STEP export |
 | [`shape.rs`](src/shape.rs) | 134 | lazy recipes and the reference evaluator |
 | [`lib.rs`](src/lib.rs) | 19 | the reading order |
-| | **1,987** | |
+| | **1,999** | |
 
 The command line, its language and the drawings are in `cli/` and are not counted; neither are the tests.
 
