@@ -221,6 +221,9 @@ The first runs the tests and the line budget. The second is the whole gate, and 
 request: format, lint, the tests, every example against the referee, the WebAssembly build and the security
 scanners.
 
+[`docs/research.md`](docs/research.md) surveys the mathematics for what comes next (tolerances, certified
+intersections, faster trees, STEP import, fillets, NURBS), with its sources, and says what has been done with it.
+
 The repository is worked on under [Invincible](https://invincible.run): [`AGENTS.md`](AGENTS.md) is its charter,
 for people and for coding agents, and `.agents/` holds the standard and the `eng` tool that runs the gate.
 
@@ -230,6 +233,7 @@ cli/        the monogon command, its language, and the drawing and JSON writers
 examples/   scripts for the command line, a Rust quickstart, the fuzzer, the benchmarks
 tests/      primitives, sweeps, intersections, booleans, solids, tolerances, the box tree, a seeded fuzz, the line budget
 tools/      the STEP cross-check against OpenCascade, run by hand
+docs/       a survey of the mathematics for what comes next
 assets/     the pictures on this page
 ```
 
