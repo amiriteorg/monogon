@@ -1,0 +1,74 @@
+{
+  "schema": "eng-config/v1",
+  "project": "nanogon",
+  "commands": {
+    "fast": [
+      {
+        "name": "fmt",
+        "run": "cargo fmt --all -- --check",
+        "timeout": 300
+      },
+      {
+        "name": "clippy",
+        "run": "cargo clippy --workspace --all-targets -- -D warnings",
+        "timeout": 900
+      },
+      {
+        "name": "test",
+        "run": "cargo test --workspace --quiet",
+        "timeout": 900
+      }
+    ],
+    "full": [
+      {
+        "name": "fmt",
+        "run": "cargo fmt --all -- --check",
+        "timeout": 300
+      },
+      {
+        "name": "clippy",
+        "run": "cargo clippy --workspace --all-targets -- -D warnings",
+        "timeout": 900
+      },
+      {
+        "name": "test",
+        "run": "cargo test --workspace --quiet",
+        "timeout": 1800
+      },
+      {
+        "name": "examples",
+        "run": "for f in examples/*.ngon; do cargo run --release --quiet --bin nanogon -- \"$f\" --verify 2000 | grep -q 'all agree' || { echo \"$f: no solid came out, or it disagrees with its recipe\"; exit 1; }; done",
+        "timeout": 900
+      },
+      {
+        "name": "wasm",
+        "run": "cargo build -p nanogon-cli --lib --target wasm32-unknown-unknown --profile wasm",
+        "timeout": 900
+      }
+    ]
+  },
+  "security": {
+    "required": [
+      "gitleaks",
+      "semgrep"
+    ],
+    "optional": [
+      "osv-scanner",
+      "actionlint"
+    ],
+    "gitleaks_config": ".agents/config/gitleaks.toml",
+    "semgrep_config": ".agents/config/semgrep.yml",
+    "gitleaks_history": false,
+    "timeout": 600
+  },
+  "budgets": {
+    "fast_seconds": 300,
+    "full_seconds": 1800
+  },
+  "parallel": {
+    "max_worktrees": 4
+  },
+  "impact": {
+    "base": "origin/main"
+  }
+}
