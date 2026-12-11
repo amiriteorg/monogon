@@ -44,10 +44,11 @@ this file overrides them where they differ. `TBD` marks a question only the owne
 - Fast check: `./.agents/bin/eng verify --profile fast` (format, clippy, tests)
 - Full check: `./.agents/bin/eng verify --profile full` (the fast checks, the examples against the referee,
   the WebAssembly build, the security scanners)
-- Targeted test: `cargo test --test booleans` (or `primitives`, `sweeps`, `solids`, `tree`, `fuzz`, `budget`)
+- Targeted test: `cargo test --test booleans` (or `primitives`, `sweeps`, `solids`, `tolerances`, `tree`, `fuzz`, `budget`)
 - Format/lint: `cargo fmt --all` and `cargo clippy --workspace --all-targets -- -D warnings`
 - Build/package: `cargo build --release` for the command line
-- Fuzz corpus: `cargo run --release --example fuzz 300 <seed>` and `fuzz 200 <seed> grid`
+- Fuzz corpus: `cargo run --release --example fuzz 300 <seed>`, `fuzz 200 <seed> grid`, `fuzz 100 <seed> chain`
+  and `fuzz 300 <seed> sloppy`
 - Benchmarks: `cargo run --release --example bench drill 12` and `bench pair 20`
 - Security: `./.agents/bin/eng security`
 
@@ -72,8 +73,12 @@ environment, say so and record it as unverified.
   around the solid, or it cannot see what is missing. The tests and `examples/fuzz.rs` check this.
 - **No regressions on the corpus.** A change to the kernel is run on the fuzz corpus (seeds 1 to 10, and 1 to 6
   on the grid) before and after. Nothing may come out wrong, and nothing that came out right may be refused.
-- **Geometry.** There is one tolerance, `TOL = 1e-7` (`src/math.rs`), until per-entity tolerances arrive. No
+- **Geometry.** `TOL = 1e-7` (`src/math.rs`) is the tolerance of exact geometry and the least any entity has.
+  Vertices (`Solid::vtols`) and edges (`Edge::tol`) may carry more; a vertex's is never less than its edges'.
+  Where geometry and a vertex disagree, the geometry wins: a vertex is only known to within its tolerance. No
   face reaches more than half a turn around its surface, and every edge has two distinct vertices.
+- **Exact models are untouched by tolerances.** A change to tolerances leaves the fuzz corpus's output on exact
+  models the same, byte for byte, and is fuzzed with `fuzz 300 <seed> sloppy` as well.
 - A change that breaks one of these needs an ADR (`.agents/templates/ADR.md`) and a docs update in the same
   change.
 

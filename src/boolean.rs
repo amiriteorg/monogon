@@ -27,23 +27,39 @@ pub enum Side {
 /// In place of a vertex, where an intersection curve stops and no vertex is.
 const LOST: usize = usize::MAX;
 
-/// The pool's vertex at p: an existing one within tolerance, or else a new one.
+/// The pool's vertex at p, a point good to within tol: an existing one within reach, or else a new one.
 /// Both solids and every intersection draw their vertices here, which is how coincidences become identities.
-fn vertex(pool: &mut Solid, p: V3) -> usize {
-    pool.verts.iter().position(|q| q.dist(p) < TOL).unwrap_or_else(|| {
-        pool.verts.push(p);
-        pool.verts.len() - 1
-    })
+///
+/// A vertex is a ball as wide as its tolerance, and two vertices are one where their balls overlap: within the sum
+/// of their tolerances, less the TOL by which every point is uncertain anyway, so that exact points still have to
+/// be within TOL. A vertex that takes in a looser one grows to hold it.
+fn vertex(pool: &mut Solid, p: V3, tol: f64) -> usize {
+    match (0..pool.verts.len()).find(|&v| pool.verts[v].dist(p) < pool.vtol(v) + tol - TOL) {
+        Some(v) => {
+            if tol > TOL {
+                pool.vtols[v] = pool.vtols[v].max(pool.verts[v].dist(p) + tol);
+            }
+            v
+        }
+        None => {
+            pool.verts.push(p);
+            pool.vtols.push(tol);
+            pool.verts.len() - 1
+        }
+    }
 }
 
 /// The pool's edge along a curve from v0 to v1, and whether it is stored running that way. An edge already in the
 /// pool between the same vertices and through the same midpoint is reused, so a piece of curve found twice (by two
 /// pairs of faces, or as an edge of both solids) becomes one shared edge.
-fn edge(pool: &mut Solid, curve: &Curve, t0: f64, t1: f64, v0: usize, v1: usize) -> (usize, bool) {
-    let new = Edge { curve: curve.clone(), t0, t1, v0, v1 };
-    let same = |e: &Edge| (e.v0.min(e.v1), e.v0.max(e.v1)) == (v0.min(v1), v0.max(v1)) && e.dist(new.mid()) < 10.0 * TOL;
+fn edge(pool: &mut Solid, curve: &Curve, (t0, t1): (f64, f64), (v0, v1): (usize, usize), tol: f64) -> (usize, bool) {
+    let new = Edge { curve: curve.clone(), t0, t1, v0, v1, tol };
+    let same = |e: &Edge| (e.v0.min(e.v1), e.v0.max(e.v1)) == (v0.min(v1), v0.max(v1)) && e.dist(new.mid()) < (10.0 * TOL).max(e.tol + tol);
     match pool.edges.iter().position(same) {
-        Some(i) => (i, pool.edges[i].v0 == v0),
+        Some(i) => {
+            pool.edges[i].tol = pool.edges[i].tol.max(tol);
+            (i, pool.edges[i].v0 == v0)
+        }
         None => {
             pool.edges.push(new);
             (pool.edges.len() - 1, true)
@@ -57,7 +73,7 @@ pub fn imprint(a: &Solid, b: &Solid) -> Result<(Solid, Vec<(usize, Face, Side)>)
     let (solids, regs, mut pool) = ([a, b], [a.regions(), b.regions()], Solid::default());
     let mut own = [vec![], vec![]]; // each solid's vertices, as pool vertices
     for s in 0..2 {
-        own[s] = solids[s].verts.iter().map(|&p| vertex(&mut pool, p)).collect::<Vec<usize>>();
+        own[s] = (0..solids[s].verts.len()).map(|v| vertex(&mut pool, solids[s].verts[v], solids[s].vtol(v))).collect::<Vec<usize>>();
     }
 
     // 1. Vertices of the intersection: the points where an edge of one solid pierces a face of the other.
@@ -85,7 +101,7 @@ pub fn imprint(a: &Solid, b: &Solid) -> Result<(Solid, Vec<(usize, Face, Side)>)
                 };
                 for t in crossings {
                     if other.locate(face, &regs[1 - s][fi], e.curve.eval(t)) != Where::Out {
-                        let v = vertex(&mut pool, e.curve.eval(t));
+                        let v = vertex(&mut pool, e.curve.eval(t), TOL);
                         cuts[s][ei].push((t, v));
                         hits.entry((s, ei, fi)).or_default().push(v);
                     }
@@ -105,7 +121,7 @@ pub fn imprint(a: &Solid, b: &Solid) -> Result<(Solid, Vec<(usize, Face, Side)>)
                 continue;
             }
             for t in meet(edge_a, edge_b) {
-                let v = vertex(&mut pool, edge_a.curve.eval(t));
+                let v = vertex(&mut pool, edge_a.curve.eval(t), TOL);
                 cuts[0][ea].push((t, v));
                 cuts[1][eb].push((edge_b.param(edge_a.curve.eval(t)), v));
                 uses[1][eb].iter().for_each(|&(f, _)| hits.entry((0, ea, f)).or_default().push(v));
@@ -138,7 +154,7 @@ pub fn imprint(a: &Solid, b: &Solid) -> Result<(Solid, Vec<(usize, Face, Side)>)
                 let p = pool.verts[v];
                 for s in 0..2 {
                     for e in near[s].overlapping(pad((p, p), 10.0 * TOL)) {
-                        if solids[s].edges[e].dist(p) < 10.0 * TOL {
+                        if solids[s].edges[e].dist(p) < (10.0 * TOL).max(solids[s].edges[e].tol) {
                             cuts[s][e].push((solids[s].edges[e].param(p), v));
                         }
                     }
@@ -156,14 +172,14 @@ pub fn imprint(a: &Solid, b: &Solid) -> Result<(Solid, Vec<(usize, Face, Side)>)
             stops.extend([(e.t0, own[s][e.v0]), (e.t1, own[s][e.v1])]);
             stops.sort_by(|x, y| x.0.total_cmp(&y.0));
             stops.dedup_by_key(|x| x.1);
-            chains[s].push(stops.windows(2).map(|w| edge(&mut pool, &e.curve, w[0].0, w[1].0, w[0].1, w[1].1)).collect::<Vec<_>>());
+            chains[s].push(stops.windows(2).map(|w| edge(&mut pool, &e.curve, (w[0].0, w[1].0), (w[0].1, w[1].1), e.tol)).collect::<Vec<_>>());
         }
     }
     // and the curves of step 2 become edges, the scars of the faces they cross
     let mut scars = [vec![vec![]; a.faces.len()], vec![vec![]; b.faces.len()]];
     for (fa, fb, curves) in found {
         for (curve, t0, t1, v0, v1) in curves {
-            let id = edge(&mut pool, &curve, t0, t1, v0, v1).0;
+            let id = edge(&mut pool, &curve, (t0, t1), (v0, v1), TOL).0;
             scars[0][fa].push(id);
             scars[1][fb].push(id);
         }
@@ -224,7 +240,7 @@ fn face_face(
                 let tips = [pts[0], pts[pts.len() - 1]];
                 curves.push((recognize(pts, &sa, &sb), tips));
                 // where the surfaces touch, branches of the curve cross: every branch through the point stops there
-                touching.extend(nodes.into_iter().map(|p| vertex(pool, p)));
+                touching.extend(nodes.into_iter().map(|p| vertex(pool, p, TOL)));
             }
         }
     }
@@ -236,7 +252,8 @@ fn face_face(
     let mut pieces = vec![];
     for (c, tips) in curves {
         // the end vertices that lie on this curve, in order along it
-        let on_curve = |&v: &usize| Some((c.param(pool.verts[v]), v)).filter(|&(t, _)| c.eval(t).dist(pool.verts[v]) < 10.0 * TOL);
+        let near = |v: usize, t: f64| c.eval(t).dist(pool.verts[v]) < (10.0 * TOL).max(pool.vtol(v));
+        let on_curve = |&v: &usize| Some((c.param(pool.verts[v]), v)).filter(|&(t, _)| near(v, t));
         let mut stops: Vec<(f64, usize)> = ends.iter().filter_map(on_curve).collect();
         if c.period().is_none() {
             // An open curve was followed until it left the box around both faces. Where it stopped is a stop too,
@@ -251,10 +268,10 @@ fn face_face(
         if let Some(period) = c.period() {
             // An edge needs two different ends, so a loop needs at least two vertices: make them up if need be.
             if stops.is_empty() {
-                stops.push((0.0, vertex(pool, c.eval(0.0))));
+                stops.push((0.0, vertex(pool, c.eval(0.0), TOL)));
             }
             if stops.len() == 1 {
-                stops.push((stops[0].0 + 0.5 * period, vertex(pool, c.eval(stops[0].0 + 0.5 * period))));
+                stops.push((stops[0].0 + 0.5 * period, vertex(pool, c.eval(stops[0].0 + 0.5 * period), TOL)));
             }
             stops.push((stops[0].0 + period, stops[0].1));
         }
