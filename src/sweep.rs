@@ -88,12 +88,12 @@ impl Profile {
 fn place(sketch: &Frame, (a, b, bulge): (P2, P2, f64), v0: usize, v1: usize) -> Edge {
     let at = |q: P2| sketch.point(v3(q[0], q[1], 0.0));
     if bulge == 0.0 {
-        return Edge { curve: Curve::Line(at(a), (at(b) - at(a)).unit()), t0: 0.0, t1: at(a).dist(at(b)), v0, v1 };
+        return Edge { curve: Curve::Line(at(a), (at(b) - at(a)).unit()), t0: 0.0, t1: at(a).dist(at(b)), v0, v1, tol: TOL };
     }
     // a circle whose frame has x toward the start of the arc and z such that the arc runs counter-clockwise
     let (c, r) = Profile::arc(a, b, bulge);
     let frame = Frame::new(at(c), sketch.z * bulge, at(a) - at(c));
-    Edge { curve: Curve::Circle(frame, r), t0: 0.0, t1: 4.0 * bulge.abs().atan(), v0, v1 }
+    Edge { curve: Curve::Circle(frame, r), t0: 0.0, t1: 4.0 * bulge.abs().atan(), v0, v1, tol: TOL }
 }
 
 /// Push a profile, drawn in the xy plane of a frame, a distance h along the frame's z axis.
@@ -111,7 +111,7 @@ pub fn extrude(profile: &Profile, f: &Frame, h: f64) -> Result<Solid, String> {
         let ((a, b, bulge), j) = (p.seg(i), (i + 1) % n);
         s.edges.push(place(f, (a, b, bulge), i, j));
         s.edges.push(place(&Frame { o: f.o + up, ..*f }, (a, b, bulge), n + i, n + j));
-        s.edges.push(Edge { curve: Curve::Line(s.verts[i], f.z), t0: 0.0, t1: h, v0: i, v1: n + i });
+        s.edges.push(Edge { curve: Curve::Line(s.verts[i], f.z), t0: 0.0, t1: h, v0: i, v1: n + i, tol: TOL });
         // A line sweeps out a plane and an arc sweeps out a cylinder. Outside is to the right of the direction of travel.
         let surf = if bulge == 0.0 {
             let along = f.vec(v3(b[0] - a[0], b[1] - a[1], 0.0));
@@ -167,6 +167,7 @@ pub fn revolve(profile: &Profile, f: &Frame, angle: f64) -> Result<Solid, String
             t1: angle / steps as f64,
             v0: vert(i, j),
             v1: vert(i, j + 1),
+            tol: TOL,
         }));
     }
     for i in (0..n).filter(|&i| !axial(i)) {

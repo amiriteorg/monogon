@@ -3,6 +3,8 @@ use crate::{geom::*, math::*, tree::*};
 use std::f64::consts::PI;
 
 /// A piece of a curve between two vertices: it runs from vertex v0 at parameter t0 to vertex v1 at t1 > t0.
+/// The curve lies within `tol` of the surfaces of the faces on either side: TOL, unless the edge came from a model
+/// that was not that exact (see `Solid::fit_tolerances`).
 #[derive(Clone, Debug)]
 pub struct Edge {
     pub curve: Curve,
@@ -10,6 +12,7 @@ pub struct Edge {
     pub t1: f64,
     pub v0: usize,
     pub v1: usize,
+    pub tol: f64,
 }
 
 /// A piece of a surface, bounded by loops of edges. A loop lists (edge, forward?) pairs head to tail.
@@ -30,6 +33,9 @@ pub struct Solid {
     pub verts: Vec<V3>,
     pub edges: Vec<Edge>,
     pub faces: Vec<Face>,
+    /// How far each vertex may be from the ends of its edges and the surfaces of its faces: a vertex is a small
+    /// ball rather than a point. A vertex with no entry here has the tolerance TOL.
+    pub vtols: Vec<f64>,
 }
 
 /// What `Solid::check` counts. Rings are loops beyond the first on a face; genus is the number of handles.
@@ -250,6 +256,35 @@ impl Face {
 }
 
 impl Solid {
+    /// The tolerance of vertex v.
+    pub fn vtol(&self, v: usize) -> f64 {
+        self.vtols.get(v).copied().unwrap_or(TOL)
+    }
+
+    /// Give every edge and vertex the tolerance its geometry needs, and return the largest.
+    ///
+    /// A model made by another system is slightly wrong in its own way: a vertex a little off the curves it ends,
+    /// a curve a little off the surfaces it bounds. An edge's tolerance is how far its curve strays from the
+    /// surfaces of its faces; a vertex's is how far it is from the ends of its edges and from the surfaces of its
+    /// faces, and no less than its edges'. Each is half as much again as measured, since it is measured at points
+    /// and must cover what lies between them, and never less than TOL. Exact geometry keeps TOL throughout.
+    pub fn fit_tolerances(&mut self) -> f64 {
+        let (uses, fit) = (self.uses(), |gap: f64| TOL.max(1.5 * gap));
+        for (e, edge) in self.edges.iter_mut().enumerate() {
+            let off = |t: f64| uses[e].iter().map(|&(f, _)| self.faces[f].surf.sdf(edge.curve.eval(t)).abs()).fold(0.0, f64::max);
+            edge.tol = fit(edge.stops(PI / 16.0).into_iter().map(off).fold(0.0, f64::max));
+        }
+        self.vtols = vec![TOL; self.verts.len()];
+        for (e, edge) in self.edges.iter().enumerate() {
+            for (t, v) in [(edge.t0, edge.v0), (edge.t1, edge.v1)] {
+                let p = self.verts[v];
+                let off = uses[e].iter().map(|&(f, _)| self.faces[f].surf.sdf(p).abs()).fold(edge.curve.eval(t).dist(p), f64::max);
+                self.vtols[v] = self.vtols[v].max(fit(off)).max(edge.tol);
+            }
+        }
+        self.vtols.iter().copied().fold(TOL, f64::max)
+    }
+
     /// The vertices an edge use starts and ends at, in its direction of travel.
     pub fn ends(&self, (e, fwd): (usize, bool)) -> (usize, usize) {
         if fwd { (self.edges[e].v0, self.edges[e].v1) } else { (self.edges[e].v1, self.edges[e].v0) }
@@ -258,7 +293,9 @@ impl Solid {
     /// Points along one edge use, in its direction of travel: no more than `da` radians of arc apart, and close
     /// enough that between two of them the edge is nearly straight in the (u, v) plane of each surface in `on` as
     /// well as in space. (Near a pole a short edge can sweep through a large range of u.) The end points are the
-    /// vertices themselves, so the two faces that share an edge see exactly the same points.
+    /// vertices themselves, so that the edges and faces that meet at a vertex see exactly the same point there;
+    /// unless the vertex is further off the curve than TOL, as in a model with tolerances, and then the curve's own
+    /// end is taken. A point off the axis of a cone, however little, has a direction around it that the apex lacks.
     pub fn coedge(&self, (e, fwd): (usize, bool), da: f64, on: &[Surface]) -> Vec<V3> {
         let edge = &self.edges[e];
         let mut ts = edge.stops(da);
@@ -277,7 +314,11 @@ impl Solid {
             if curved.iter().any(bent) { ts.insert(i + 1, mid) } else { i += 1 }
         }
         let mut pts: Vec<V3> = ts.iter().map(|&t| edge.curve.eval(t)).collect();
-        (pts[0], pts[ts.len() - 1]) = (self.verts[edge.v0], self.verts[edge.v1]);
+        for (k, v) in [(0, edge.v0), (ts.len() - 1, edge.v1)] {
+            if pts[k].dist(self.verts[v]) < TOL {
+                pts[k] = self.verts[v];
+            }
+        }
         if !fwd {
             pts.reverse();
         }
@@ -308,7 +349,7 @@ impl Solid {
         let uses = face.loops.iter().flatten().map(|&(e, fwd)| (self.edges[e].dist(p), e, fwd));
         let Some((d, e, fwd)) = uses.min_by(|a, b| a.0.total_cmp(&b.0)) else { return Where::Out };
         let (edge, t) = (&self.edges[e], self.edges[e].param(p));
-        if d < TOL {
+        if d < edge.tol {
             return Where::On;
         }
         // Far from the boundary the flattened outline answers. Close to an edge it is not exact enough (a chord cuts
@@ -356,10 +397,10 @@ impl Solid {
                 return Err(format!("edge {e} is used {} times, not once each way: the boundary is not closed", u.len()));
             }
             let ends = [(edge.t0, edge.v0), (edge.t1, edge.v1)];
-            if ends.iter().any(|&(t, v)| edge.curve.eval(t).dist(self.verts[v]) > 10.0 * TOL) {
+            if ends.iter().any(|&(t, v)| edge.curve.eval(t).dist(self.verts[v]) > self.vtol(v).max(10.0 * TOL)) {
                 return Err(format!("edge {e} does not end at its vertices"));
             }
-            if u.iter().any(|&(f, _)| self.faces[f].surf.sdf(edge.mid()).abs() > 10.0 * TOL) {
+            if u.iter().any(|&(f, _)| self.faces[f].surf.sdf(edge.mid()).abs() > edge.tol.max(10.0 * TOL)) {
                 return Err(format!("edge {e} does not lie on the faces that share it"));
             }
         }
@@ -410,16 +451,18 @@ impl Solid {
                 fan[a] = b;
             }
         }
-        let (mut ids, mut verts) = (vec![usize::MAX; fan.len()], vec![]);
+        let (mut ids, mut verts, mut tols) = (vec![usize::MAX; fan.len()], vec![], vec![]);
         for end in 0..fan.len() {
             let (r, old) = (root(&mut fan, end), if end % 2 == 0 { edges[end / 2].v0 } else { edges[end / 2].v1 });
             if ids[r] == usize::MAX {
                 ids[r] = verts.len();
                 verts.push(self.verts[old]);
+                tols.push(TOL);
             }
+            tols[ids[r]] = self.vtol(old).max(tols[ids[r]]);
             if end % 2 == 0 { edges[end / 2].v0 = ids[r] } else { edges[end / 2].v1 = ids[r] }
         }
-        (self.edges, self.verts) = (edges, verts);
+        (self.edges, self.verts, self.vtols) = (edges, verts, tols);
     }
 
     /// Heal scars. An edge with the same plane on both sides separates nothing: take it out and let the two faces
@@ -469,15 +512,19 @@ impl Solid {
             if d1.cross(*d2).len() > 1e-9 {
                 continue;
             }
-            // stretch the first edge over the second, and retire the second: out of every loop, joined to nothing
-            let far = if self.edges[e2].v0 == v { self.edges[e2].v1 } else { self.edges[e2].v0 };
+            // Stretch the first edge over the second, and retire the second: out of every loop, joined to nothing.
+            // The first now ends where the second did, by the second's own curve: the far vertex may be off it.
+            let (old, keep) = (self.edges[e2].clone(), self.edges[e1].tol);
+            let (far, end) = if old.v0 == v { (old.v1, old.curve.eval(old.t1)) } else { (old.v0, old.curve.eval(old.t0)) };
             (self.edges[e2].v0, self.edges[e2].v1) = (usize::MAX, usize::MAX);
-            let (edge, len) = (&mut self.edges[e1], self.verts[far].dist(self.verts[v]));
+            let edge = &mut self.edges[e1];
+            let t = edge.curve.param(end);
             if edge.v1 == v {
-                (edge.v1, edge.t1) = (far, edge.t1 + len)
+                (edge.v1, edge.t1) = (far, t)
             } else {
-                (edge.v0, edge.t0) = (far, edge.t0 - len)
+                (edge.v0, edge.t0) = (far, t)
             }
+            edge.tol = keep.max(old.tol);
             self.faces.iter_mut().flat_map(|f| &mut f.loops).for_each(|l| l.retain(|c| c.0 != e2));
         }
         self.compact();
@@ -495,6 +542,6 @@ impl Solid {
         let verts = self.verts.iter().map(|&p| m.point(p)).collect();
         let edges = self.edges.iter().map(|e| Edge { curve: e.curve.moved(m), ..e.clone() }).collect();
         let faces = self.faces.iter().map(|f| Face { surf: f.surf.moved(m), ..f.clone() }).collect();
-        Solid { verts, edges, faces }
+        Solid { verts, edges, faces, vtols: self.vtols.clone() }
     }
 }
