@@ -4,8 +4,11 @@ use crate::{geom::*, math::*, topo::*};
 /// The parameters in [t0, t1] at which a curve crosses a surface, or None if it runs along the surface.
 ///
 /// A surface knows its distance from any point, and a curve travels at most `speed` per unit of parameter. So from
-/// a point at distance d the next crossing is at least d / speed away: step exactly that far, and no crossing can
-/// be jumped over. This is sphere tracing. Unlike a formula it is the same code for every curve and surface.
+/// a point at distance d the curve cannot be more than TOL past the surface sooner than (d + TOL) / speed away:
+/// step exactly that far, and no crossing can be jumped over, not even a dip in and out shallower than a step.
+/// This is sphere tracing. Unlike a formula it is the same code for every curve and surface. (The steps are never
+/// shorter than a millionth of the range, so that a curve that runs alongside a surface does not take forever; a
+/// dip that fits in a millionth of an edge is shallower than TOL on any surface that is not far smaller than it.)
 ///
 /// Within TOL of the surface a point counts as on it. A crossing is a passage from one side to the other; a curve
 /// that only touches the surface and turns back does not cross. Starting or ending on the surface counts.
@@ -14,7 +17,7 @@ pub fn pierce(c: &Curve, t0: f64, t1: f64, s: &Surface) -> Option<Vec<f64>> {
     if (0..=4).all(|i| f(t0 + (t1 - t0) * i as f64 / 4.0).abs() < TOL) {
         return None;
     }
-    let (speed, least) = (c.speed(), (t1 - t0) / 2000.0);
+    let (speed, least) = (c.speed(), (t1 - t0) * 1e-6);
     let (mut roots, mut t, mut ft) = (vec![], t0, f(t0));
     let mut clear = None; // the last parameter at which the curve was clear of the surface, and on which side
     if ft.abs() < TOL {
@@ -38,7 +41,7 @@ pub fn pierce(c: &Curve, t0: f64, t1: f64, s: &Surface) -> Option<Vec<f64>> {
         if t >= t1 {
             break;
         }
-        t = (t + (ft.abs() / speed).max(least)).min(t1);
+        t = (t + ((ft.abs() + TOL) / speed).max(least)).min(t1);
         ft = f(t);
     }
     roots.dedup_by(|b, a| (*b - *a) * speed < TOL);

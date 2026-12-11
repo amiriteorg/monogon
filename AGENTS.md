@@ -44,7 +44,7 @@ this file overrides them where they differ. `TBD` marks a question only the owne
 - Fast check: `./.agents/bin/eng verify --profile fast` (format, clippy, tests)
 - Full check: `./.agents/bin/eng verify --profile full` (the fast checks, the examples against the referee,
   the WebAssembly build, the security scanners)
-- Targeted test: `cargo test --test booleans` (or `primitives`, `sweeps`, `solids`, `tolerances`, `tree`, `fuzz`, `budget`)
+- Targeted test: `cargo test --test booleans` (or `primitives`, `sweeps`, `solids`, `isect`, `tolerances`, `tree`, `fuzz`, `budget`)
 - Format/lint: `cargo fmt --all` and `cargo clippy --workspace --all-targets -- -D warnings`
 - Build/package: `cargo build --release` for the command line
 - Fuzz corpus: `cargo run --release --example fuzz 300 <seed>`, `fuzz 200 <seed> grid`, `fuzz 100 <seed> chain`
