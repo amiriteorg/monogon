@@ -165,7 +165,9 @@ Everything below was run on the code in this repository.
   (`cargo run --release --example fuzz 300 <seed>`). Of 9,000 booleans on shapes in no special position (seeds
   1 to 10), 8,996 come out right and 4 are refused. Of 3,600 on shapes with round sizes, positions and quarter
   turns (`fuzz 200 <seed> grid`, seeds 1 to 6), which makes faces coincide and surfaces touch, 3,587 come out
-  right and 13 are refused; nanogon refused 40. None come out wrong, and no boolean nanogon could do is refused.
+  right and 13 are refused; nanogon refused 40. None come out wrong, and no boolean nanogon could do is refused. Booleans of booleans are tried too: `fuzz 100
+  <seed> chain` folds four primitives together with random operations, and of 800 such parts (seeds 1 to 8),
+  799 come out right and 1 is refused.
 - **Touching, on purpose.** Seventeen arrangements in which solids touch go through all three booleans: equal
   pipes crossing, a ball that fills a pipe, a ring cut by a plane that touches it twice. Each must be refused or
   right. Of the 51, 48 come out right and 3 are refused; nanogon got 30 right.

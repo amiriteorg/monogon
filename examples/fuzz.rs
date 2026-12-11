@@ -1,9 +1,11 @@
 //! A fuzzer: random pairs of primitives under all three booleans, each result tested against its recipe.
 //!
-//!     cargo run --release --example fuzz [pairs] [seed] [grid]
+//!     cargo run --release --example fuzz [pairs] [seed] [grid | chain]
 //!
 //! With `grid`, sizes, positions and turns are round numbers, so that faces coincide, edges cross edges and
-//! surfaces touch. A boolean may be refused (the kernel says it cannot do it); it must never be wrong.
+//! surfaces touch. With `chain`, each trial folds four primitives together with random operations, so that
+//! booleans work on the results of booleans, as they do in real parts. A boolean may be refused (the kernel says
+//! it cannot do it); it must never be wrong.
 use monogon::*;
 
 struct Rng(u64);
@@ -47,6 +49,33 @@ fn main() {
     let seed: u64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(1);
     let grid = args.get(3).is_some_and(|m| m == "grid");
     let (mut rng, mut done, mut refused, mut wrong) = (Rng(seed), 0, 0, 0);
+    if args.get(3).is_some_and(|m| m == "chain") {
+        for _ in 0..pairs {
+            let (mut name, mut shape) = rng.shape(false);
+            for _ in 0..3 {
+                let ((next_name, next), pick) = (rng.shape(false), (rng.next() * 3.0) as usize);
+                let op = ["+", "-", "&"][pick.min(2)];
+                shape = match op {
+                    "+" => &shape + &next,
+                    "-" => &shape - &next,
+                    _ => &shape & &next,
+                };
+                name = format!("({op} {name} {next_name})");
+            }
+            match shape.verify(300) {
+                Ok(0) => done += 1,
+                Ok(n) => {
+                    wrong += 1;
+                    println!("WRONG at {n} of 300 points: {name}");
+                }
+                Err(e) => {
+                    refused += 1;
+                    println!("refused ({e}): {name}");
+                }
+            }
+        }
+        return println!("{pairs} chains: {done} right, {refused} refused, {wrong} wrong");
+    }
     for _ in 0..pairs {
         let ((name_a, a), (name_b, b)) = (rng.shape(grid), rng.shape(grid));
         for (op, shape) in [("+", &a + &b), ("-", &a - &b), ("&", &a & &b)] {
