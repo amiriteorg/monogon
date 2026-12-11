@@ -171,6 +171,9 @@ Everything below was run on the code in this repository.
   799 come out right and 1 is refused. And sloppy models: `fuzz 300 <seed> sloppy` moves every vertex of the
   first solid by up to 1e-5, as in a file from another system, and leaves the kernel to fit tolerances. Of 9,000
   such booleans (seeds 1 to 10), 8,997 come out right and 3 are refused, all three the same two touching cones.
+- **Intersections that are easy to miss.** A curve is stepped along by how far it is from a surface, so that it
+  cannot pass through without a step landing on the far side; `tests/isect.rs` dips a line 1e-4 into a sphere of
+  radius 100, inside it for 0.28 of its 2,000, and both crossings must be found wherever the steps fall.
 - **Touching, on purpose.** Seventeen arrangements in which solids touch go through all three booleans: equal
   pipes crossing, a ball that fills a pipe, a ring cut by a plane that touches it twice. Each must be refused or
   right. Of the 51, 48 come out right and 3 are refused; nanogon got 30 right.
@@ -225,7 +228,7 @@ for people and for coding agents, and `.agents/` holds the standard and the `eng
 src/        the kernel (see the table above)
 cli/        the monogon command, its language, and the drawing and JSON writers
 examples/   scripts for the command line, a Rust quickstart, the fuzzer, the benchmarks
-tests/      primitives, sweeps, booleans, solids, tolerances, the box tree, a seeded fuzz, the line budget
+tests/      primitives, sweeps, intersections, booleans, solids, tolerances, the box tree, a seeded fuzz, the line budget
 tools/      the STEP cross-check against OpenCascade, run by hand
 assets/     the pictures on this page
 ```
