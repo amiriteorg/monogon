@@ -172,6 +172,28 @@ fn surfaces_that_touch_at_a_point() {
 }
 
 #[test]
+fn thin_pieces_are_classified_by_their_edges() {
+    // A cone that cuts through the rim of a frustum leaves pieces about 3e-4 wide on either side of the rim, about
+    // as wide as the gap between the rim and the chords it is flattened into. A point picked inside the flattened
+    // outline of such a piece can lie outside the piece itself, and the boolean came out open.
+    let frustum = Shape::cone(1.6702551593392752, 0.8256359755839429, 1.3993945101304244)
+        .rotate(v3(0.02887428538563297, -0.6967428438032, -0.22120894719044482), 74.54893478650993)
+        .translate(0.2084357594499402, 0.08458344816276009, -0.024439610283065072);
+    let cone = Shape::cone(1.3169117226735358, 0.0, 1.852075859391043)
+        .rotate(v3(-0.5198772592752383, -0.9112823834964143, 0.7839368106345452), 338.90181969044187)
+        .translate(0.23795929025743323, -0.015253876865542804, 0.7230707702128285);
+    let volume = |s: Shape| s.realize().unwrap().mass().volume;
+    let (va, vb) = (volume(frustum.clone()), volume(cone.clone()));
+    let (u, d, i) = (&frustum + &cone, &frustum - &cone, &frustum & &cone);
+    let (vu, vd, vi) = (
+        expect("union", u, None, None).mass().volume,
+        expect("difference", d, None, None).mass().volume,
+        expect("intersection", i, None, None).mass().volume,
+    );
+    assert!((vu + vi - va - vb).abs() < 1e-7 && (vd + vi - va).abs() < 1e-7, "volumes do not add up");
+}
+
+#[test]
 fn what_it_cannot_do_it_says() {
     // A pipe as wide as the tube of a ring, its axis laid along the ring's centre circle where it touches it: there
     // the two surfaces agree more closely than in a tangent plane, and the curves they meet in cannot be followed
