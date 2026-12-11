@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/amiriteorg/monogon/actions/workflows/agent-verify.yml"><img src="https://github.com/amiriteorg/monogon/actions/workflows/agent-verify.yml/badge.svg" alt="checks"></a>
-  <img src="https://img.shields.io/badge/kernel-1%2C726_lines-1a57a8" alt="kernel: 1,726 lines">
+  <img src="https://img.shields.io/badge/kernel-1%2C860_lines-1a57a8" alt="kernel: 1,860 lines">
   <img src="https://img.shields.io/badge/dependencies-none-1a57a8" alt="dependencies: none">
   <img src="https://img.shields.io/badge/unsafe-forbidden-1a57a8" alt="unsafe: forbidden">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-1a57a8" alt="licence: MIT"></a>
@@ -61,7 +61,7 @@ same corpus as before.
 
 | | nanogon | monogon now |
 | --- | --- | --- |
-| **Speed at scale** | Every edge tried against every face, every ray against every face. | First. |
+| **Speed at scale** | Every edge tried against every face, every ray against every face. | A tree of boxes finds the pairs that can meet. A face is flattened once per boolean and sampled only where it is needed. `bench pair 20`, which drills two plates with 400 holes each and then unites them five times, took 120.2 s of CPU before and 49.4 s after. |
 | **Surfaces that touch** | Refused. | Next. |
 | **Per-entity tolerances** | One tolerance, 1e-7. | Next. |
 | **Reading STEP** | Writes only. | Planned. |
@@ -78,6 +78,7 @@ cannot do a boolean than hand back a solid that is wrong.
 - **Sweeps.** Extrude or revolve any outline made of lines and arcs. The usual primitives are four lines each.
 - **Booleans.** Union, difference and intersection, including the cases real parts are full of: faces that
   coincide, edges that lie along edges, solids that sit flush on each other.
+- **A spatial index.** A tree of boxes over edges and faces, so that a boolean looks only where two solids can meet.
 - **Exact answers.** Volume, area and centre of mass to about ten digits, computed from the edges with no
   triangles involved. Point-in-solid.
 - **Meshing.** Watertight triangles to a tolerance you choose, and STL.
@@ -168,16 +169,17 @@ same test fails if this table is out of date.
 | --- | ---: | --- |
 | [`math.rs`](src/math.rs) | 117 | vectors and frames |
 | [`geom.rs`](src/geom.rs) | 189 | curves and surfaces |
-| [`topo.rs`](src/topo.rs) | 362 | faces, edges, vertices; the check; flattening a face into its parameter plane |
+| [`tree.rs`](src/tree.rs) | 81 | a tree of boxes, to find what is near what |
+| [`topo.rs`](src/topo.rs) | 393 | faces, edges, vertices; the check; flattening a face into its parameter plane |
 | [`sweep.rs`](src/sweep.rs) | 161 | profiles, extrude, revolve |
 | [`isect.rs`](src/isect.rs) | 127 | curve against surface, edge against edge, surface against surface |
-| [`boolean.rs`](src/boolean.rs) | 266 | union, difference, intersection |
-| [`query.rs`](src/query.rs) | 94 | point-in-solid, bounding box, volume, area, centre of mass |
+| [`boolean.rs`](src/boolean.rs) | 279 | union, difference, intersection |
+| [`query.rs`](src/query.rs) | 102 | point-in-solid, bounding box, volume, area, centre of mass |
 | [`mesh.rs`](src/mesh.rs) | 129 | triangles and STL |
 | [`step.rs`](src/step.rs) | 129 | STEP export |
 | [`shape.rs`](src/shape.rs) | 134 | lazy recipes and the reference evaluator |
-| [`lib.rs`](src/lib.rs) | 18 | the reading order |
-| | **1,726** | |
+| [`lib.rs`](src/lib.rs) | 19 | the reading order |
+| | **1,860** | |
 
 The command line, its language and the drawings are in `cli/` and are not counted; neither are the tests.
 
@@ -199,7 +201,7 @@ for people and for coding agents, and `.agents/` holds the standard and the `eng
 src/        the kernel (see the table above)
 cli/        the monogon command, its language, and the drawing and JSON writers
 examples/   scripts for the command line, a Rust quickstart, the fuzzer, the benchmarks
-tests/      primitives, sweeps, booleans, solids, a seeded fuzz, the line budget
+tests/      primitives, sweeps, booleans, solids, the box tree, a seeded fuzz, the line budget
 tools/      the STEP cross-check against OpenCascade, run by hand
 assets/     the pictures on this page
 ```

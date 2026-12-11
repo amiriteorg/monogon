@@ -36,13 +36,14 @@ impl Solid {
     }
 
     /// Shoot a ray from p and count how often it passes through the boundary: an odd count means p is inside.
-    pub fn inside(&self, regs: &[Region], p: V3) -> bool {
+    pub fn inside(&self, regs: &Regions, p: V3) -> bool {
         let far = regs.iter().map(|r| 2.0 * (r.lo.dist(p) + r.hi.dist(p))).fold(1.0, f64::max);
         'ray: for k in 0..32 {
             // A ray that grazes an edge or runs along a surface cannot be counted on: try another direction.
             let d = v3((1.3 * k as f64 + 0.1).sin(), (2.1 * k as f64 + 0.2).cos(), (3.7 * k as f64 + 0.3).sin() + 0.4).unit();
             let mut crossings = 0;
-            for (face, reg) in self.faces.iter().zip(regs) {
+            // (only faces whose box the ray passes through can be crossed by it)
+            for (face, reg) in regs.tree.along(p, d, far).into_iter().map(|f| (&self.faces[f], &regs[f])) {
                 let Some(ts) = pierce(&Curve::Line(p, d), 0.0, far, &face.surf) else { continue 'ray };
                 for t in ts {
                     match self.locate(face, reg, p + d * t) {
@@ -71,7 +72,7 @@ impl Solid {
                     tops.extend(Some(f.o + level(f) * *r).filter(|&p| edge.dist(p) < TOL));
                 }
             }
-            for (face, reg) in self.faces.iter().zip(&regs) {
+            for (face, reg) in self.faces.iter().zip(regs.iter()) {
                 if let Surface::Torus(f, big, r) = face.surf {
                     tops.extend(Some(f.o + level(&f) * big + d * r).filter(|&p| self.locate(face, reg, p) == Where::In));
                 }
@@ -89,7 +90,7 @@ impl Solid {
     pub fn mass(&self) -> Mass {
         let mut total = [0.0; 5];
         for face in &self.faces {
-            let (s, reg) = (&face.surf, self.region(face, None));
+            let (s, reg) = (&face.surf, self.sketch(face));
             // What to add up over the face, per unit of du dv: its area; p.n / 3, whose flux is the volume; and
             // p_k^2 n_k / 2 for each axis k, whose flux is the volume times the centroid's k coordinate.
             let density = |u: f64, v: f64| {
@@ -97,20 +98,29 @@ impl Solid {
                 let n = s.normal(p);
                 [j, j * p.dot(n) / 3.0, j * p.x * p.x * n.x / 2.0, j * p.y * p.y * n.y / 2.0, j * p.z * p.z * n.z / 2.0]
             };
+            // F(u, v): the integral of the density from the face's base u to u.
+            let across = |u: f64, v: f64| {
+                let (b, mid) = (reg.base[0], 0.5 * (reg.base[0] + u));
+                if let Surface::Plane(_) = s {
+                    // On a plane the density is a polynomial of degree two in u, which two Gauss points get exactly.
+                    let h = 0.5 * (u - b) / 3f64.sqrt();
+                    let (lo, hi) = (density(mid - h, v), density(mid + h, v));
+                    return [0, 1, 2, 3, 4].map(|k| 0.5 * (u - b) * (lo[k] + hi[k]));
+                }
+                let (lower, upper) = (integrate(b, mid, |w| density(w, v)), integrate(mid, u, |w| density(w, v)));
+                [0, 1, 2, 3, 4].map(|k| lower[k] + upper[k])
+            };
             let mut sum = [0.0; 5];
             for &(e, fwd) in face.loops.iter().flatten() {
                 // Integrate piece by piece: a line in one go, an arc an eighth of a turn at a time, an intersection
                 // curve chord by chord.
                 let edge = &self.edges[e];
                 for w in edge.stops(FRAC_PI_4).windows(2) {
-                    // Green: the integral of f over the face is the integral around its boundary of F dv,
-                    // where F(u, v) is the integral of f from some fixed u to u.
+                    // Green: the integral of the density over the face is the integral around its boundary of F dv.
                     let part = integrate(w[0], w[1], |t| {
                         let (p, way) = (edge.curve.eval(t), if fwd { 1.0 } else { -1.0 });
                         let ([u, v], dv) = (reg.uv(s, p), way * s.grad_v(p).dot(edge.curve.deriv(t)));
-                        let mid = 0.5 * (reg.base[0] + u);
-                        let (lower, upper) = (integrate(reg.base[0], mid, |w| density(w, v)), integrate(mid, u, |w| density(w, v)));
-                        [0, 1, 2, 3, 4].map(|k| (lower[k] + upper[k]) * dv)
+                        across(u, v).map(|f| f * dv)
                     });
                     (0..5).for_each(|k| sum[k] += part[k]);
                 }

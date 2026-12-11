@@ -1,5 +1,5 @@
 //! Topology: how faces, edges and vertices connect into the boundary of a solid.
-use crate::{geom::*, math::*};
+use crate::{geom::*, math::*, tree::*};
 use std::f64::consts::PI;
 
 /// A piece of a curve between two vertices: it runs from vertex v0 at parameter t0 to vertex v1 at t1 > t0.
@@ -58,10 +58,23 @@ pub struct Region {
     pub polys: Vec<Vec<P2>>,
     /// The corners of `polys` in space.
     pub pts: Vec<Vec<V3>>,
-    /// Sample points spread over the face's rectangle of (u, v), and a box that contains them.
+    /// Sample points spread over the face's rectangle of (u, v), and a box that contains them. Empty, until `sample`.
     pub grid: Vec<(P2, V3)>,
     pub lo: V3,
     pub hi: V3,
+}
+
+/// Every face of a solid flattened and sampled, and a tree of the faces' boxes to find the ones a question concerns.
+pub struct Regions {
+    regs: Vec<Region>,
+    pub tree: Tree,
+}
+
+impl std::ops::Deref for Regions {
+    type Target = [Region];
+    fn deref(&self) -> &[Region] {
+        &self.regs
+    }
 }
 
 /// Edges are flattened in steps of this many radians of arc.
@@ -101,6 +114,13 @@ impl Region {
             reg.polys.push(poly);
             reg.pts.push(corners);
         }
+        reg
+    }
+
+    /// Spread the grid of sample points over the face's rectangle of (u, v), and put a box around them. Flattening
+    /// alone is enough to ask what is inside a face; the grid is for finding where it meets another.
+    pub fn sample(mut self, surf: &Surface) -> Region {
+        let reg = &mut self;
         let all = reg.polys.concat();
         let span = |k: usize| all.iter().fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q[k]), hi.max(q[k])));
         let ((u0, u1), (v0, v1), step) = (span(0), span(1), 1.0 / GRID as f64);
@@ -114,7 +134,7 @@ impl Region {
         let (lo, hi) = reg.grid.iter().fold((far, -far), |(lo, hi), &(_, p)| (lo.min(p), hi.max(p)));
         let pad = (hi - lo) * 0.02 + v3(TOL, TOL, TOL); // a curved face bulges a little between grid points
         (reg.lo, reg.hi) = (lo - pad, hi + pad);
-        reg
+        self
     }
 
     /// The (u, v) of a point on the surface, in the same turn as the rest of the face.
@@ -191,6 +211,21 @@ impl Edge {
         ts
     }
 
+    /// A box around the edge, on the generous side: around points along it, grown by as much as the curve can
+    /// stray from the chords between them.
+    pub fn bounds(&self) -> Bounds {
+        let ts = self.stops(PI / 8.0);
+        let pts: Vec<V3> = ts.iter().map(|&t| self.curve.eval(t)).collect();
+        let far = v3(f64::MAX, f64::MAX, f64::MAX);
+        let (lo, hi) = pts.iter().fold((far, -far), |(lo, hi), &p| (lo.min(p), hi.max(p)));
+        let bulge = match self.curve {
+            Curve::Line(..) => 0.0,
+            Curve::Circle(_, r) => r * (1.0 - (PI / 16.0).cos()),
+            Curve::Isect(..) => 0.25 * pts.windows(2).map(|w| w[0].dist(w[1])).fold(0.0, f64::max),
+        };
+        pad((lo, hi), bulge + 10.0 * TOL)
+    }
+
     /// The length of the longest straight piece the edge is flattened into.
     pub fn grain(&self) -> f64 {
         match self.curve {
@@ -254,8 +289,17 @@ impl Solid {
         Region::new(&face.surf, base, &face.loops.iter().map(flat).collect::<Vec<Vec<Vec<V3>>>>())
     }
 
-    pub fn regions(&self) -> Vec<Region> {
-        self.faces.iter().map(|f| self.region(f, None)).collect()
+    /// The face flattened only as finely as it takes to know which turn its angles are in, and no finer: a region
+    /// good for `uv` and `base`, and for nothing that needs the outline.
+    pub fn sketch(&self, face: &Face) -> Region {
+        let flat = |l: &Vec<(usize, bool)>| l.iter().map(|&c| self.coedge(c, PI / 4.0, &[])).collect();
+        Region::new(&face.surf, None, &face.loops.iter().map(flat).collect::<Vec<Vec<Vec<V3>>>>())
+    }
+
+    /// Every face flattened and sampled: what it takes to find where the solid meets something else.
+    pub fn regions(&self) -> Regions {
+        let regs: Vec<Region> = self.faces.iter().map(|f| self.region(f, None).sample(&f.surf)).collect();
+        Regions { tree: Tree::new(regs.iter().map(|r| (r.lo, r.hi)).collect()), regs }
     }
 
     /// Is p, a point on the face's surface, inside the face, on its boundary, or outside it?

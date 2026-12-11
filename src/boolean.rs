@@ -3,7 +3,7 @@
 //! One procedure serves all three. Cut every face of each solid along the curves where it meets the other solid.
 //! Each piece then lies wholly inside, wholly outside, or exactly on the other solid. Keep the pieces the operation
 //! wants, and they close up into the answer.
-use crate::{geom::*, isect::*, math::*, topo::*};
+use crate::{geom::*, isect::*, math::*, topo::*, tree::*};
 use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 
@@ -64,10 +64,13 @@ pub fn imprint(a: &Solid, b: &Solid) -> Result<(Solid, Vec<(usize, Face, Side)>)
     let mut cuts = [vec![vec![]; a.edges.len()], vec![vec![]; b.edges.len()]];
     let mut hits: BTreeMap<(usize, usize, usize), Vec<usize>> = BTreeMap::new(); // (solid, its edge, the other's face)
     let (mut flat, uses) = (vec![], [a.uses(), b.uses()]);
+    let boxes = [a, b].map(|s| s.edges.iter().map(Edge::bounds).collect::<Vec<Bounds>>());
     for s in 0..2 {
         let other = solids[1 - s];
         for (ei, e) in solids[s].edges.iter().enumerate() {
-            for (fi, face) in other.faces.iter().enumerate() {
+            // only a face whose box the edge's box meets can be pierced by the edge, or hold it
+            for fi in regs[1 - s].tree.overlapping(boxes[s][ei]) {
+                let face = &other.faces[fi];
                 let Some(crossings) = pierce(&e.curve, e.t0, e.t1, &face.surf) else {
                     // The edge lies in this face's surface. That matters, unless both of the edge's own faces only
                     // touch the surface there, the way a cylinder lying on a table touches it along a line.
@@ -94,10 +97,14 @@ pub fn imprint(a: &Solid, b: &Solid) -> Result<(Solid, Vec<(usize, Face, Side)>)
     // An edge that lies in a face's surface pierces nothing, yet it may cross that face's edges: two edges can cross
     // inside a plane that holds both faces of one of them, or where a face runs smoothly into the next. So wherever
     // an edge lies in a face of the other solid, look for the points where it meets that face's edges.
+    let near = boxes.clone().map(Tree::new);
     for (ea, edge_a) in a.edges.iter().enumerate() {
-        for (eb, edge_b) in b.edges.iter().enumerate() {
-            let lies = |s: usize, e: usize, other: usize| uses[1 - s][other].iter().any(|u| flat.contains(&(s, e, u.0)));
-            for t in meet(edge_a, edge_b).into_iter().filter(|_| lies(0, ea, eb) || lies(1, eb, ea)) {
+        for eb in near[1].overlapping(boxes[0][ea]) {
+            let (edge_b, lies) = (&b.edges[eb], |s: usize, e: usize, other: usize| uses[1 - s][other].iter().any(|u| flat.contains(&(s, e, u.0))));
+            if !lies(0, ea, eb) && !lies(1, eb, ea) {
+                continue;
+            }
+            for t in meet(edge_a, edge_b) {
                 let v = vertex(&mut pool, edge_a.curve.eval(t));
                 cuts[0][ea].push((t, v));
                 cuts[1][eb].push((edge_b.param(edge_a.curve.eval(t)), v));
@@ -122,8 +129,8 @@ pub fn imprint(a: &Solid, b: &Solid) -> Result<(Solid, Vec<(usize, Face, Side)>)
     // 3. Edges of the intersection: the curves where a face of one solid crosses a face of the other.
     let mut scars = [vec![vec![]; a.faces.len()], vec![vec![]; b.faces.len()]];
     for (fa, face_a) in a.faces.iter().enumerate() {
-        for (fb, face_b) in b.faces.iter().enumerate() {
-            let (ra, rb) = (&regs[0][fa], &regs[1][fb]);
+        for fb in regs[1].tree.overlapping((regs[0][fa].lo, regs[0][fa].hi)) {
+            let (face_b, ra, rb) = (&b.faces[fb], &regs[0][fa], &regs[1][fb]);
             let (lo, hi) = (ra.lo.max(rb.lo), ra.hi.min(rb.hi));
             // nothing to find if the faces are apart, or if they lie in the same surface (then they overlap, not cross)
             if lo.max(hi) != hi || ra.grid.iter().all(|g| face_b.surf.sdf(g.1).abs() < TOL) {
@@ -156,10 +163,16 @@ pub fn imprint(a: &Solid, b: &Solid) -> Result<(Solid, Vec<(usize, Face, Side)>)
             cut.dedup();
             cut.retain(|c| !loops.iter().flatten().any(|h| h.0 == *c)); // a scar along the face's own boundary cuts nothing
             let base = regs[s][fi].base;
-            let parts = if cut.is_empty() { vec![Face { loops, ..face.clone() }] } else { split(&pool, face, base, loops, cut) };
-            for part in parts {
-                let side = side_of(&pool, &part, base, solids[1 - s], &regs[1 - s]);
-                pieces.push((s, part, side));
+            if cut.is_empty() {
+                // a face that nothing cuts is still the shape it was, and the flattening of it is at hand
+                let side = side_of(Face { loops, ..face.clone() }, regs[s][fi].interior(), solids[1 - s], &regs[1 - s]);
+                pieces.push((s, side.0, side.1));
+                continue;
+            }
+            for part in split(&pool, face, base, loops, cut) {
+                let q = pool.region(&part, Some(base)).interior();
+                let side = side_of(part, q, solids[1 - s], &regs[1 - s]);
+                pieces.push((s, side.0, side.1));
             }
         }
     }
@@ -303,17 +316,19 @@ fn split(pool: &Solid, face: &Face, base: P2, loops: Vec<Vec<(usize, bool)>>, mu
     parts
 }
 
-/// On which side of the other solid does a piece of face lie? One point strictly inside the piece answers for all
-/// of it, because the piece crosses none of the other solid's boundary.
-fn side_of(pool: &Solid, part: &Face, base: P2, other: &Solid, regs: &[Region]) -> Side {
-    let Some(q) = pool.region(part, Some(base)).interior() else { return Side::Outside };
+/// On which side of the other solid does a piece of face lie? One point strictly inside the piece, at (u, v) = q,
+/// answers for all of it, because the piece crosses none of the other solid's boundary.
+fn side_of(part: Face, q: Option<P2>, other: &Solid, regs: &Regions) -> (Face, Side) {
+    let Some(q) = q else { return (part, Side::Outside) };
     let p = part.surf.eval(q[0], q[1]);
-    for (face, reg) in other.faces.iter().zip(regs) {
+    for (face, reg) in regs.tree.overlapping(pad((p, p), TOL)).into_iter().map(|f| (&other.faces[f], &regs[f])) {
         if face.surf.sdf(p).abs() < TOL && other.locate(face, reg, p) != Where::Out {
-            return if part.normal(p).dot(face.normal(p)) > 0.0 { Side::OnSame } else { Side::OnOpposite };
+            let side = if part.normal(p).dot(face.normal(p)) > 0.0 { Side::OnSame } else { Side::OnOpposite };
+            return (part, side);
         }
     }
-    if other.inside(regs, p) { Side::Inside } else { Side::Outside }
+    let side = if other.inside(regs, p) { Side::Inside } else { Side::Outside };
+    (part, side)
 }
 
 /// Combine two solids.

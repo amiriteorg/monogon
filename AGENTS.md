@@ -27,7 +27,7 @@ this file overrides them where they differ. `TBD` marks a question only the owne
 - `cli/` is the `monogon` command, its script language (`cli/src/lib.rs`, nanogon's `.ngon` language) and the
   SVG and JSON writers. It also builds as WebAssembly. Not counted.
 - `tests/` is the authoritative suite, run by `cargo test --workspace`: primitives, sweeps, booleans, solids,
-  a seeded fuzz, and the line budget and the README's numbers (`budget.rs`). `cli/tests/` covers
+  the box tree, a seeded fuzz, and the line budget and the README's numbers (`budget.rs`). `cli/tests/` covers
   the language.
 - `examples/` holds `.ngon` scripts, a Rust quickstart, the fuzzer and the benchmarks.
 - `tools/` is the STEP cross-check against OpenCascade. It is run by hand and needs a FreeCAD installation.
@@ -44,7 +44,7 @@ this file overrides them where they differ. `TBD` marks a question only the owne
 - Fast check: `./.agents/bin/eng verify --profile fast` (format, clippy, tests)
 - Full check: `./.agents/bin/eng verify --profile full` (the fast checks, the examples against the referee,
   the WebAssembly build, the security scanners)
-- Targeted test: `cargo test --test booleans` (or `primitives`, `sweeps`, `solids`, `fuzz`, `budget`)
+- Targeted test: `cargo test --test booleans` (or `primitives`, `sweeps`, `solids`, `tree`, `fuzz`, `budget`)
 - Format/lint: `cargo fmt --all` and `cargo clippy --workspace --all-targets -- -D warnings`
 - Build/package: `cargo build --release` for the command line
 - Fuzz corpus: `cargo run --release --example fuzz 300 <seed>` and `fuzz 200 <seed> grid`
