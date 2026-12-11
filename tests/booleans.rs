@@ -153,7 +153,10 @@ fn surfaces_that_touch_at_a_point() {
     let one = PI * r * r * h;
     for axis in [V3::X, V3::Y] {
         let across = pipe.rotate(axis, 90.0);
-        expect("equal pipes, intersection", &pipe & &across, Some(both), None);
+        let common = expect("equal pipes, intersection", &pipe & &across, Some(both), None);
+        // its box is a cube of side 2r, touched by the intersection curves at the ends of two of its axes
+        let (lo, hi) = common.bbox();
+        assert!(lo.dist(v3(-r, -r, -r)) < 1e-9 && hi.dist(v3(r, r, r)) < 1e-9, "box of the Steinmetz solid: {lo:?} to {hi:?}");
         expect("equal pipes, union", &pipe + &across, Some(2.0 * one - both), None);
         expect("equal pipes, difference", &pipe - &across, Some(one - both), None);
     }

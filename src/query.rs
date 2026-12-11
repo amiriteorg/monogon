@@ -61,7 +61,8 @@ impl Solid {
 
     /// The bounding box, exactly: the lowest and the highest corner of the smallest box around the solid.
     /// How far a solid reaches in a direction is decided at a vertex, or on an arc at the point of its circle furthest
-    /// that way, or on a sphere or torus at the point whose normal points that way. Intersection curves are sampled.
+    /// that way, or on a sphere or torus at the point whose normal points that way, or on an intersection curve where
+    /// its tangent is square to that way.
     pub fn bbox(&self) -> (V3, V3) {
         let regs = self.regions();
         let reach = |d: V3| {
@@ -71,6 +72,18 @@ impl Solid {
                 if let Curve::Circle(f, r) = &edge.curve {
                     tops.extend(Some(f.o + level(f) * *r).filter(|&p| edge.dist(p) < TOL));
                 }
+            }
+            for edge in self.edges.iter().filter(|e| matches!(e.curve, Curve::Isect(..))) {
+                // An intersection curve reaches furthest between two of its points, next to the furthest of them:
+                // find where by golden-section search over the two chords either side.
+                let (ts, at) = (edge.stops(1.0), |t: f64| edge.curve.eval(t).dot(d));
+                let k = (0..ts.len()).max_by(|&i, &j| at(ts[i]).total_cmp(&at(ts[j]))).unwrap_or(0);
+                let (mut lo, mut hi) = (ts[k.saturating_sub(1)], ts[(k + 1).min(ts.len() - 1)]);
+                for _ in 0..80 {
+                    let (m1, m2) = (lo + (hi - lo) * 0.382, hi - (hi - lo) * 0.382);
+                    if at(m1) < at(m2) { lo = m1 } else { hi = m2 }
+                }
+                tops.push(edge.curve.eval(0.5 * (lo + hi)));
             }
             for (face, reg) in self.faces.iter().zip(regs.iter()) {
                 if let Surface::Torus(f, big, r) = face.surf {

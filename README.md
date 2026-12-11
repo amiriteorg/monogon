@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/amiriteorg/monogon/actions/workflows/agent-verify.yml"><img src="https://github.com/amiriteorg/monogon/actions/workflows/agent-verify.yml/badge.svg" alt="checks"></a>
-  <img src="https://img.shields.io/badge/kernel-1%2C923_lines-1a57a8" alt="kernel: 1,923 lines">
+  <img src="https://img.shields.io/badge/kernel-1%2C933_lines-1a57a8" alt="kernel: 1,933 lines">
   <img src="https://img.shields.io/badge/dependencies-none-1a57a8" alt="dependencies: none">
   <img src="https://img.shields.io/badge/unsafe-forbidden-1a57a8" alt="unsafe: forbidden">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-1a57a8" alt="licence: MIT"></a>
@@ -78,11 +78,11 @@ topology  2 vertices, 4 edges, 4 faces, 0 rings
 faces     4 cylinder
 volume    5.333333333
 area      16
+box       (-1, -1, -1) to (1, 1, 1)
 verified  2000 random points against the recipe: all agree
 ```
 
-(The report is shortened here. Its bounding box comes out 1.7e-5 short of the true one in two directions,
-because the box of an intersection curve is found from points along it.)
+(The report is shortened here.)
 
 ## What is in it
 
@@ -195,12 +195,12 @@ same test fails if this table is out of date.
 | [`sweep.rs`](src/sweep.rs) | 161 | profiles, extrude, revolve |
 | [`isect.rs`](src/isect.rs) | 168 | curve against surface, edge against edge, surface against surface, where surfaces touch |
 | [`boolean.rs`](src/boolean.rs) | 301 | union, difference, intersection |
-| [`query.rs`](src/query.rs) | 102 | point-in-solid, bounding box, volume, area, centre of mass |
+| [`query.rs`](src/query.rs) | 112 | point-in-solid, bounding box, volume, area, centre of mass |
 | [`mesh.rs`](src/mesh.rs) | 129 | triangles and STL |
 | [`step.rs`](src/step.rs) | 129 | STEP export |
 | [`shape.rs`](src/shape.rs) | 134 | lazy recipes and the reference evaluator |
 | [`lib.rs`](src/lib.rs) | 19 | the reading order |
-| | **1,923** | |
+| | **1,933** | |
 
 The command line, its language and the drawings are in `cli/` and are not counted; neither are the tests.
 
